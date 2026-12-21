@@ -843,17 +843,15 @@ module.exports = plugin.defineWindow((ctx) => {
         return bucketSeries(samples, field, from, to, CHART_BUCKETS, mode)
     }
 
-    function chartCard(machine, metric, values, color, message) {
-        const chartNode = values
-            ? ui.chart({
-                key: `chart-${machine.key}-${metric.field}`,
-                kind: "line",
-                w: "full",
-                height: 36,
-                range: [0, 100],
-                series: [{ values, color }],
-            })
-            : ui.text(message, { ...LABEL, color: "text-muted", py: 11 })
+    function chartCard(machine, metric, values, color, note) {
+        const chartNode = ui.chart({
+            key: `chart-${machine.key}-${metric.field}`,
+            kind: "line",
+            w: "full",
+            height: 36,
+            range: [0, 100],
+            series: [{ values: values ?? [], color }],
+        })
         return ui.frame({
             key: `chart-card-${machine.key}-${metric.field}`,
             w: "full",
@@ -864,6 +862,7 @@ module.exports = plugin.defineWindow((ctx) => {
             fill: "bg-base",
             border: "border-base",
             borderWidth: 0.5,
+            ...(note ? { help: note } : {}),
         }, [
             ui.row({ w: "full", align: "center", gap: 5 }, [
                 ui.icon(`stats-rune:${metric.icon}`, { size: 11 }),
@@ -909,27 +908,20 @@ module.exports = plugin.defineWindow((ctx) => {
         if (!open) {
             return ui.col({ key: `history-${machine.key}`, w: "full", gap: 8 }, [header])
         }
-        if (samples.length === 0) {
-            const message = error || "Collecting samples…"
-            return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6 }, [
-                header,
-                ui.text(message, { ...LABEL, color: error ? "status-warning" : "text-muted", wrap: true, pl: 4 }),
-            ])
-        }
-        const chartRange = state.minutes > 0 ? state.minutes : rangeMinutes
+        const chartRange = state?.minutes > 0 ? state.minutes : rangeMinutes
         const from = now - chartRange * 60_000
         const to = now
-        const latest = live[machine.key]?.sample ?? state.latest
+        const latest = live[machine.key]?.sample ?? state?.latest
         const cards = CHART_METRICS.map((metric) => {
             if (metric.field === "gpu" && latest && latest.gpu === null) {
                 return chartCard(machine, metric, null, color, "No GPU counter")
             }
             const values = seriesFor(samples, metric.field, from, to)
-            return chartCard(machine, metric, values, color, "No samples in range")
+            return chartCard(machine, metric, values, color, error || (values ? undefined : "No samples in range"))
         })
         const columns = width >= 420 ? 4 : width >= 280 ? 2 : 1
-        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 8, enter: "fade" }, cards)
-        return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6, layout: true }, [header, charts])
+        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 8 }, cards)
+        return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6 }, [header, charts])
     }
 
     function historySection(view, now, width) {
