@@ -479,14 +479,6 @@ module.exports = plugin.defineWindow((ctx) => {
         return ""
     }
 
-    function formatTime(ms, minutes) {
-        try {
-            return I18n.Date(ms, minutes >= 1440 ? "monthDayTime" : "time")
-        } catch {
-            return ""
-        }
-    }
-
     function track(fill, danger) {
         const f = Math.min(Math.max(fill, 0), 1)
         const children = []
@@ -699,8 +691,6 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function historySection(view, now, width) {
-        const from = now - rangeMinutes * 60_000
-        const to = now
         const rangeControl = ui.segmented({
             key: "stats-range",
             items: RANGES.map((range) => ({ id: String(range.minutes), label: range.label })),
@@ -736,13 +726,6 @@ module.exports = plugin.defineWindow((ctx) => {
             if (index > 0) children.push(ui.box({ ...DIVIDER, key: `history-divider-${machine.key}`, my: 2 }))
             children.push(machineHistory(machine, index, now, width, view))
         })
-        if (machines.some((machine) => isExpanded(machine.key))) {
-            const caption = ui.row({ w: "full", justify: "between", align: "center" }, [
-                ui.text(formatTime(from, rangeMinutes), FAINT),
-                ui.text(formatTime(to, rangeMinutes), FAINT),
-            ])
-            children.push(caption)
-        }
         return ui.col({ w: "full", gap: 10 }, children)
     }
 
