@@ -67,26 +67,27 @@ export default Plugin.define({
     const hub = hubUrlOption(options.hub ?? process.env.OPENCODE_STATS_HUB)
     const machineId = textOption(options.id) ?? hostname()
     const machineLabel = textOption(options.name) ?? machineId.replace(/\.local$/i, "")
+    const nextPush: HubPush | null = hub
+      ? {
+        hub,
+        machine: {
+          id: machineId,
+          label: machineLabel,
+          platform: process.platform,
+          version: ctx.app.version,
+          cores: cpus().length,
+        },
+      }
+      : null
+    if (hubPush?.hub !== nextPush?.hub) hubPushFailing = false
+    hubPush = nextPush
     if (owners++ === 0) {
       sampler = createSampler()
       const current = sampler
       history = new History(ctx.storage)
       historyError = null
       diskPath = null
-      hubPush = hub
-        ? {
-          hub,
-          machine: {
-            id: machineId,
-            label: machineLabel,
-            platform: process.platform,
-            version: ctx.app.version,
-            cores: cpus().length,
-          },
-        }
-        : null
       hubPushPending = false
-      hubPushFailing = false
       try {
         await history.init()
       } catch (error) {

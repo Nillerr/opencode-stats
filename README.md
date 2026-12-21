@@ -18,7 +18,10 @@ Add the package to `plugins` in `opencode.jsonc` on every machine that runs Open
 
 ```jsonc
 "plugins": [
-  ["github:Nillerr/opencode-stats#semver:^0.1.13", { "hub": "https://your-hub.your-tailnet.ts.net:49375" }]
+  {
+    "package": "github:Nillerr/opencode-stats#semver:^0.1.14",
+    "options": { "hub": "https://your-hub.your-tailnet.ts.net:49375" }
+  }
 ]
 ```
 
@@ -38,7 +41,7 @@ It listens on `127.0.0.1:8381` and stores SQLite data in `~/.local/share/opencod
 tailscale serve --bg --https=49375 http://127.0.0.1:8381
 ```
 
-Environment variables: `OPENCODE_STATS_HUB_PORT`, `OPENCODE_STATS_HUB_HOST`, `OPENCODE_STATS_HUB_DB`.
+Environment variables: `OPENCODE_STATS_HUB_PORT`, `OPENCODE_STATS_HUB_HOST`, `OPENCODE_STATS_HUB_DB`. A hub bound to the machine's tailnet IP (`OPENCODE_STATS_HUB_HOST`) can also be reached directly over the tailnet without Tailscale Serve.
 
 Restart OpenCode Desktop and every `opencode serve` server, then approve the Stats plugin in Desktop when prompted. The Rune plugin requests the `network` and `server-rpc` capabilities.
 

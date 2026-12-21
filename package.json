@@ -1,6 +1,6 @@
 {
   "name": "@nillerr/opencode-stats",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "CPU, GPU, memory and disk across this computer and every connected OpenCode server",
   "type": "module",
   "license": "MIT",
