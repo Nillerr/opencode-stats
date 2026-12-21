@@ -221,6 +221,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     let rangeMinutes = 15
     let expanded = {}
+    let barStyle = "classic"
     let machines = []
     let live = {}
     let history = {}
@@ -240,10 +241,11 @@ module.exports = plugin.defineWindow((ctx) => {
     let historyPending = false
 
     ctx.BindHotState(
-        () => ({ rangeMinutes, expanded }),
+        () => ({ rangeMinutes, expanded, barStyle }),
         (state) => {
             rangeMinutes = RANGES.some((range) => range.minutes === state?.rangeMinutes) ? state.rangeMinutes : 15
             expanded = state?.expanded && typeof state.expanded === "object" ? state.expanded : {}
+            barStyle = state?.barStyle === "smooth" ? "smooth" : "classic"
         },
     )
 
@@ -717,6 +719,13 @@ module.exports = plugin.defineWindow((ctx) => {
         task.spawn(() => refresh(true).catch(() => {}))
     }
 
+    function selectBarStyle(value) {
+        const next = value === "smooth" ? "smooth" : "classic"
+        if (next === barStyle) return
+        barStyle = next
+        changed.Fire()
+    }
+
     function localeId() {
         try {
             const locale = I18n.Locale()
@@ -728,8 +737,18 @@ module.exports = plugin.defineWindow((ctx) => {
         return ""
     }
 
-    function track(fill, danger) {
+    function track(fill, danger, key) {
         const f = Math.min(Math.max(fill, 0), 1)
+        if (barStyle === "smooth") {
+            return ui.progressBar({
+                ...(key ? { key } : {}),
+                w: "full",
+                value: f * 100,
+                max: 100,
+                height: 4,
+                tone: danger ? "danger" : "neutral",
+            })
+        }
         const children = []
         if (f > 0) {
             children.push(ui.box({ h: 4, grow: f, fill: danger ? "status-danger-strong" : "surface-inverse" }))
@@ -737,7 +756,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (f < 1) {
             children.push(ui.spacer({ grow: 1 - f }))
         }
-        return ui.row(TRACK, children)
+        return ui.row({ ...TRACK, ...(key ? { key } : {}) }, children)
     }
 
     function metricValue(value, color, size = 13, weight = "medium", key) {
@@ -776,7 +795,7 @@ module.exports = plugin.defineWindow((ctx) => {
         )
     }
 
-    function metricCell(icon, value, bar, detail) {
+    function metricCell(icon, value, bar, detail, key) {
         const pct = value === null ? null : clamp(value)
         const danger = pct !== null && pct >= 90
         const color = pct === null ? "text-muted" : danger ? "status-danger-strong" : "text-chrome"
@@ -785,7 +804,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.icon(`stats-rune:${icon}`, { size: 13 }),
                 metricValue(pct, color, 13, "medium", `metric-${icon}`),
             ]),
-            track(bar === null ? 0 : bar / 100, danger),
+            track(bar === null ? 0 : bar / 100, danger, key ? `bar-${key}-${icon}` : undefined),
         ])
     }
 
@@ -807,10 +826,10 @@ module.exports = plugin.defineWindow((ctx) => {
             ? `Disk ${percentText(disk)} · ${bytes(sample.diskUsed)} of ${bytes(sample.diskTotal)} used`
             : "Disk unavailable"
         return ui.row({ w: "full", gap: 12, align: "start" }, [
-            metricCell("cpu", sample ? sample.cpu : null, sample ? shown.cpu : null, cpuDetail),
-            metricCell("gpu", gpu, gpu === null ? null : shown.gpu, gpuDetail),
-            metricCell("memory", memory, memory === null ? null : shown.memory, memoryDetail),
-            metricCell("disk", disk, disk === null ? null : shown.disk, diskDetail),
+            metricCell("cpu", sample ? sample.cpu : null, sample ? shown.cpu : null, cpuDetail, key),
+            metricCell("gpu", gpu, gpu === null ? null : shown.gpu, gpuDetail, key),
+            metricCell("memory", memory, memory === null ? null : shown.memory, memoryDetail, key),
+            metricCell("disk", disk, disk === null ? null : shown.disk, diskDetail, key),
         ])
     }
 
@@ -989,6 +1008,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const version = [
                 changed.Version(),
                 rangeMinutes,
+                barStyle,
                 width,
                 themeId,
                 locale,
@@ -1016,6 +1036,19 @@ module.exports = plugin.defineWindow((ctx) => {
                     return ui.row({ w: "full", minH: 120, center: true }, [ui.loader({})])
                 }
                 const latestAt = machines.reduce((max, machine) => Math.max(max, live[machine.key]?.at ?? 0), 0)
+                const barStyleControl = ui.segmented({
+                    key: "stats-bar-style",
+                    items: [
+                        { id: "classic", label: "Classic" },
+                        { id: "smooth", label: "Smooth" },
+                    ],
+                    value: barStyle,
+                    showLabels: true,
+                    help: "Bar style",
+                    onChange: view.Handler((event) => {
+                        if (typeof event.value === "string") selectBarStyle(event.value)
+                    }),
+                })
                 const header = ui.row({ w: "full", gap: 10, align: "center" }, [
                     ui.text("System", {
                         size: 15,
@@ -1027,6 +1060,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         minW: 0,
                     }),
                     ui.text(latestAt ? `updated ${agoSince(now, latestAt)}` : "", FAINT),
+                    barStyleControl,
                     ui.row({
                         key: "stats-refresh",
                         role: "button",
