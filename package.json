@@ -16,6 +16,9 @@
   "files": [
     "src/*.ts",
     "rune/opencode-stats",
+    "hub/Cargo.toml",
+    "hub/Cargo.lock",
+    "hub/src/*.rs",
     "README.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
@@ -27,7 +30,7 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "hub": "bun src/hub.ts"
+    "hub": "cargo run --release --manifest-path hub/Cargo.toml"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

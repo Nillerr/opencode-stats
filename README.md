@@ -2,12 +2,12 @@
 
 CPU, GPU, memory and disk for this computer and every connected machine in one panel.
 
-![Stats panel showing This computer and M4 with live bars and history charts](docs/screenshot.png)
+![Stats panel showing This computer and a remote machine with live bars and history charts](docs/screenshot.png)
 
 The package ships three parts:
 
 - A server plugin (`opencode-stats`) samples whole-host resources every 2 seconds. It keeps the latest samples in memory, minute averages in plugin storage for 7 days, and exposes the `opencode-stats` RPC with `info`, `resources` and `snapshot` methods.
-- A hub (`src/hub.ts`) receives samples from every machine, keeps the latest value per machine, a raw ring buffer for recent history and minute averages in SQLite for 7 days, then serves `/live` and `/history?minutes=N`.
+- A hub (`hub/`) written in Rust receives samples from every machine, keeps the latest value per machine, a raw ring buffer for recent history and minute averages in SQLite for 7 days, then serves `/live` and `/history?minutes=N`.
 - A Rune plugin (`stats-rune`) reads the hub URL and local machine id from the local server's `info` RPC, polls `/live` every 2 seconds and `/history` every 10 seconds, and draws the header chip, the Stats panel with one row per machine and four history charts per machine across `5m`, `15m`, `1h`, `24h` and `7d`.
 
 With no hub configured, the Rune plugin falls back to calling each connected server's `resources` and `snapshot` RPCs directly.
@@ -20,7 +20,7 @@ Add the package to `plugins` in `opencode.jsonc` on every machine that runs Open
 "plugins": [
   {
     "package": "github:Nillerr/opencode-stats#semver:^0.1.15",
-    "options": { "hub": "https://your-hub.your-tailnet.ts.net:49375" }
+    "options": { "hub": "https://hub.example.com:49375" }
   }
 ]
 ```
@@ -29,19 +29,20 @@ The server plugin accepts `name` to override the machine label shown in the pane
 
 ### Run the hub
 
-Run `src/hub.ts` on one always-on machine:
+Build and run the Rust hub on one always-on machine:
 
 ```sh
-bun src/hub.ts
+cargo build --release --manifest-path hub/Cargo.toml
+./hub/target/release/opencode-stats-hub
 ```
 
-It listens on `127.0.0.1:8381` and stores SQLite data in `~/.local/share/opencode-stats-hub/hub.sqlite`. Expose it on your tailnet:
+It listens on `127.0.0.1:8381` and stores SQLite data in `~/.local/share/opencode-stats-hub/hub.sqlite`. Expose it privately, for example through Tailscale Serve:
 
 ```sh
 tailscale serve --bg --https=49375 http://127.0.0.1:8381
 ```
 
-Environment variables: `OPENCODE_STATS_HUB_PORT`, `OPENCODE_STATS_HUB_HOST`, `OPENCODE_STATS_HUB_DB`. A hub bound to the machine's tailnet IP (`OPENCODE_STATS_HUB_HOST`) can also be reached directly over the tailnet without Tailscale Serve.
+Environment variables: `OPENCODE_STATS_HUB_PORT`, `OPENCODE_STATS_HUB_HOST`, `OPENCODE_STATS_HUB_DB`. Set `OPENCODE_STATS_HUB_HOST` to bind another interface, such as a private overlay network address.
 
 Restart OpenCode Desktop and every `opencode serve` server, then approve the Stats plugin in Desktop when prompted. The Rune plugin requests the `network` and `server-rpc` capabilities.
 
@@ -61,7 +62,7 @@ Restart OpenCode Desktop and every `opencode serve` server, then approve the Sta
 - `GET /history?minutes=15` returns each machine's chart points for the window.
 - `GET /health` returns `{ ok: true, machines }`.
 
-The hub has no authentication of its own and binds to loopback; keep it behind Tailscale Serve or another private proxy.
+The hub has no authentication of its own and binds to loopback; keep it behind a private tunnel or authenticated proxy.
 
 ## Readings
 
@@ -80,6 +81,7 @@ GPU shows `—` where no supported counter exists.
 bun install
 bun test
 bunx tsc --noEmit
+cargo test --manifest-path hub/Cargo.toml
 ```
 
 The Rune plugin lives in `rune/opencode-stats`. `src/history.ts` adapts the minute-bucketed storage from [`dbpolito/opencode-server-stats`](https://github.com/dbpolito/opencode-server-stats); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
