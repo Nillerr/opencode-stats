@@ -389,29 +389,37 @@ module.exports = plugin.defineWindow((ctx) => {
             if (state.pending) return
             const fresh = state.at && state.minutes === rangeMinutes && now - state.at < HISTORY_INTERVAL_MS
             if (!force && fresh) return
+            const targetRange = rangeMinutes
             state.pending = true
+            let stale = false
             try {
-                const output = await rpc("snapshot", { minutes: rangeMinutes }, { server: machine.key, timeout: 10 })
-                const snapshot = parseSnapshot(output)
-                state.samples = snapshot.samples
-                state.latest = snapshot.latest
-                state.minutes = rangeMinutes
-                state.error = ""
-                state.diskPath = snapshot.diskPath
-                if (snapshot.latest) {
-                    const liveState = ensureLive(machine.key)
-                    if (!liveState.sample || snapshot.latest.time >= liveState.sample.time) {
-                        liveState.sample = snapshot.latest
-                        liveState.error = ""
-                        animateTo(machine.key, snapshot.latest)
+                const output = await rpc("snapshot", { minutes: targetRange }, { server: machine.key, timeout: 10 })
+                if (targetRange === rangeMinutes) {
+                    const snapshot = parseSnapshot(output)
+                    state.samples = snapshot.samples
+                    state.latest = snapshot.latest
+                    state.minutes = targetRange
+                    state.error = ""
+                    state.diskPath = snapshot.diskPath
+                    if (snapshot.latest) {
+                        const liveState = ensureLive(machine.key)
+                        if (!liveState.sample || snapshot.latest.time >= liveState.sample.time) {
+                            liveState.sample = snapshot.latest
+                            liveState.error = ""
+                            animateTo(machine.key, snapshot.latest)
+                        }
                     }
+                } else {
+                    stale = true
                 }
             } catch (error) {
-                state.error = friendlyError(error)
+                if (targetRange === rangeMinutes) state.error = friendlyError(error)
+                else stale = true
             } finally {
                 state.at = System.Now()
                 state.pending = false
             }
+            if (stale && !disposed) task.spawn(() => refreshHistory(true).catch(() => {}))
         }))
     }
 
@@ -448,7 +456,6 @@ module.exports = plugin.defineWindow((ctx) => {
         const next = Number(value)
         if (!RANGES.some((range) => range.minutes === next) || next === rangeMinutes) return
         rangeMinutes = next
-        history = {}
         changed.Fire()
         task.spawn(() => refresh(true).catch(() => {}))
     }
@@ -631,7 +638,7 @@ module.exports = plugin.defineWindow((ctx) => {
         { field: "disk", label: "Disk", icon: "disk" },
     ]
 
-    function machineHistory(machine, index, from, to, width, view) {
+    function machineHistory(machine, index, now, width, view) {
         const state = history[machine.key]
         const samples = state?.samples ?? []
         const error = state?.error ?? ""
@@ -667,6 +674,9 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.text(message, { ...LABEL, color: error ? "status-warning" : "text-muted", wrap: true, pl: 4 }),
             ])
         }
+        const chartRange = state.minutes > 0 ? state.minutes : rangeMinutes
+        const from = now - chartRange * 60_000
+        const to = now
         const latest = live[machine.key]?.sample ?? state.latest
         const cards = CHART_METRICS.map((metric) => {
             if (metric.field === "gpu" && latest && latest.gpu === null) {
@@ -700,7 +710,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const children = [header]
         machines.forEach((machine, index) => {
             if (index > 0) children.push(ui.box({ ...DIVIDER, key: `history-divider-${machine.key}`, my: 2 }))
-            children.push(machineHistory(machine, index, from, to, width, view))
+            children.push(machineHistory(machine, index, now, width, view))
         })
         if (machines.some((machine) => isExpanded(machine.key))) {
             const caption = ui.row({ w: "full", justify: "between", align: "center" }, [
