@@ -903,9 +903,19 @@ module.exports = plugin.defineWindow((ctx) => {
         ]
         if (connecting) headerChildren.push(ui.text("connecting", FAINT))
         const sensors = []
-        if (sample && sample.power !== null) sensors.push(`${sample.power.toFixed(1)} W`)
-        if (sample && sample.temperature !== null) sensors.push(`${Math.round(sample.temperature)}°C`)
-        if (sensors.length > 0) headerChildren.push(ui.text(sensors.join(" · "), { ...FAINT, noWrap: true }))
+        if (sample && sample.power !== null) {
+            sensors.push(ui.row({ gap: 3, align: "center" }, [
+                ui.icon("stats-rune:power", { size: 12, color: "icon-weak" }),
+                ui.text(`${Math.round(sample.power)}W`, { ...FAINT, noWrap: true }),
+            ]))
+        }
+        if (sample && sample.temperature !== null) {
+            sensors.push(ui.row({ gap: 3, align: "center" }, [
+                ui.icon("stats-rune:temperature", { size: 12, color: "icon-weak" }),
+                ui.text(`${Math.round(sample.temperature)}°`, { ...FAINT, noWrap: true }),
+            ]))
+        }
+        if (sensors.length > 0) headerChildren.push(ui.row({ gap: 10, align: "center" }, sensors))
         const children = [
             ui.row({ w: "full", align: "center", gap: 8, h: 20 }, headerChildren),
             metricCells(sample, machine.key),
