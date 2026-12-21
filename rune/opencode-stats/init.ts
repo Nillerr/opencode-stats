@@ -90,6 +90,8 @@ function parseSample(output) {
         diskUsed: Math.max(0, num(output.diskUsed) ?? 0),
         diskTotal: Math.max(0, num(output.diskTotal) ?? 0),
         cores: Math.max(0, num(output.cores) ?? 0),
+        power: num(output.power),
+        temperature: num(output.temperature),
     }
 }
 
@@ -900,6 +902,10 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.text(machine.label, { ...LINE_MED, color: "text-chrome", grow: 1, shrink: true, minW: 0, truncate: true }),
         ]
         if (connecting) headerChildren.push(ui.text("connecting", FAINT))
+        const sensors = []
+        if (sample && sample.power !== null) sensors.push(`${sample.power.toFixed(1)} W`)
+        if (sample && sample.temperature !== null) sensors.push(`${Math.round(sample.temperature)}°C`)
+        if (sensors.length > 0) headerChildren.push(ui.text(sensors.join(" · "), { ...FAINT, noWrap: true }))
         const children = [
             ui.row({ w: "full", align: "center", gap: 8, h: 20 }, headerChildren),
             metricCells(sample, machine.key),

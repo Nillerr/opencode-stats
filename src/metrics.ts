@@ -10,6 +10,8 @@ export type Measurement = {
   diskUsed: number
   diskTotal: number
   cores: number
+  power: number | null
+  temperature: number | null
 }
 
 export function machineTimes(): Times {
@@ -49,6 +51,8 @@ export function createSampler(capacity = 1800) {
         diskUsed: measured.diskUsed,
         diskTotal: measured.diskTotal,
         cores: measured.cores,
+        power: measured.power,
+        temperature: measured.temperature,
       }
       samples.push(sample)
       if (samples.length > capacity) samples.splice(0, samples.length - capacity)

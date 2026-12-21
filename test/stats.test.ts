@@ -3,6 +3,7 @@ import { cpuPercent, createSampler, machineTimes } from "../src/metrics"
 import { linuxMemory, macMemory, systemMemory } from "../src/memory"
 import { parseMacGpu, parseNvidiaSmi, gpuUsage } from "../src/gpu"
 import { diskUsage } from "../src/disk"
+import { parseMacmon } from "../src/power"
 import { History, compact } from "../src/history"
 import { ChartPoint, Sample, Snapshot } from "../src/rpc"
 
@@ -29,6 +30,8 @@ test("samples host measurements and bounds history", () => {
     diskUsed: 92 * 1024 ** 3,
     diskTotal: 100 * 1024 ** 3,
     cores: 10,
+    power: 28.4,
+    temperature: 64.2,
   }
   Array.from({ length: 5 }, () => sampler.sample(measured))
   expect(sampler.samples).toHaveLength(3)
@@ -39,6 +42,8 @@ test("samples host measurements and bounds history", () => {
     expect(sample.memory).toBeCloseTo(50)
     expect(sample.disk).toBeCloseTo(92)
     expect(sample.gpu).toBe(20)
+    expect(sample.power).toBe(28.4)
+    expect(sample.temperature).toBe(64.2)
   })
 })
 
@@ -85,7 +90,20 @@ describe("GPU parsers", () => {
 
 test("RPC rejects malformed snapshots", () => {
   expect(Snapshot.safeParse({ host: "localhost", samples: [] }).success).toBe(false)
-  expect(Sample.safeParse({ time: 1, cpu: 5, gpu: null, memory: 50, disk: 50, memoryUsed: 1, memoryTotal: 2, diskUsed: 1, diskTotal: 2, cores: 4 }).success).toBe(true)
+  expect(Sample.safeParse({ time: 1, cpu: 5, gpu: null, memory: 50, disk: 50, memoryUsed: 1, memoryTotal: 2, diskUsed: 1, diskTotal: 2, cores: 4, power: 12.5, temperature: 60 }).success).toBe(true)
+})
+
+describe("power parser", () => {
+  test("reads system power and CPU temperature from macmon", () => {
+    const line = JSON.stringify({ sys_power: 28.375, temp: { cpu_temp_avg: 64.285, gpu_temp_avg: 58.7 } })
+    expect(parseMacmon(line)).toEqual({ power: 28.375, temperature: 64.285 })
+  })
+
+  test("keeps available fields and rejects junk", () => {
+    expect(parseMacmon(JSON.stringify({ sys_power: 12, temp: { gpu_temp_avg: 50 } }))).toEqual({ power: 12, temperature: null })
+    expect(parseMacmon(JSON.stringify({ sys_power: -1, temp: null }))).toBeNull()
+    expect(parseMacmon("not json")).toBeNull()
+  })
 })
 
 function testStorage() {

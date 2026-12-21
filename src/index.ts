@@ -4,6 +4,7 @@ import { createSampler } from "./metrics"
 import { systemMemory } from "./memory"
 import { gpuUsage } from "./gpu"
 import { diskUsage } from "./disk"
+import { powerReading, stopPowerMonitor } from "./power"
 import { History, compact } from "./history"
 import { Stats, type ChartPoint } from "./rpc"
 
@@ -99,6 +100,7 @@ export default Plugin.define({
         pending = true
         try {
           const [memory, gpu, disk] = await Promise.all([systemMemory(), gpuUsage(), diskUsage()])
+          const power = powerReading()
           if (!owners || sampler !== current) return
           diskPath = disk?.path ?? null
           const sample = sampler.sample({
@@ -108,6 +110,8 @@ export default Plugin.define({
             diskUsed: disk?.used ?? 0,
             diskTotal: disk?.total ?? 0,
             cores: cpus().length,
+            power: power.power,
+            temperature: power.temperature,
           })
           if (hubPush) {
             void pushSample(hubPush, sample)
@@ -178,6 +182,7 @@ export default Plugin.define({
     return async () => {
       if (--owners !== 0) return
       clearInterval(timer)
+      stopPowerMonitor()
       try {
         await history.flush()
       } catch (error) {

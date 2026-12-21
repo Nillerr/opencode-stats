@@ -20,6 +20,8 @@ export const Sample = z.object({
   diskUsed: z.number(),
   diskTotal: z.number(),
   cores: z.number(),
+  power: z.number().nullable(),
+  temperature: z.number().nullable(),
 })
 
 export const Snapshot = z.object({

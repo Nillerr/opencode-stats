@@ -19,7 +19,7 @@ Add the package to `plugins` in `opencode.jsonc` on every machine that runs Open
 ```jsonc
 "plugins": [
   {
-    "package": "github:Nillerr/opencode-stats#semver:^0.1.28",
+    "package": "github:Nillerr/opencode-stats#semver:^0.1.29",
     "options": { "hub": "https://hub.example.com:49375" }
   }
 ]
@@ -50,7 +50,7 @@ Restart OpenCode Desktop and every `opencode serve` server, then approve the Sta
 
 - Click the CPU/GPU chip in a session header.
 - Run `/stats` or "Stats: Open panel".
-- The Stats panel shows a row for each machine pushing samples to the hub, labeled by its hostname. A machine that stopped pushing shows its last sample with a "Last seen" note.
+- The Stats panel shows a row for each machine pushing samples to the hub, labeled by its hostname, with current power and CPU temperature at the right end of the row. A machine that stopped pushing shows its last sample with a "Last seen" note.
 - Live percentages animate changed digits where the host supports it, and the smooth live bars tween between samples unless reduced motion is on. The History header dropdowns switch the charts between Raw (raw samples) and Curved (resampled curves) and the time window. Both chart styles omit axis labels and grid lines.
 - History shows CPU, GPU, Memory and Disk side by side for each machine. Each machine has its own accordion, open by default, with a Collapse all / Expand all toggle at the right end of the History header. Graphs keep their fixed size and stay visible while empty or collecting.
 - The range selector picks the chart window (`5m`, `15m`, `1h`, `24h`, `7d`). Switching ranges keeps the current charts visible until the new snapshot arrives. CPU and GPU plot the peak of each bucket; memory and disk plot the average.
@@ -72,8 +72,10 @@ The hub has no authentication of its own and binds to loopback; keep it behind a
 | GPU | `ioreg` IOAccelerator utilization | `nvidia-smi`, then DRM `gpu_busy_percent` | — |
 | Memory | `vm_stat` and `hw.memsize` | `/proc/meminfo` | CIM memory counters |
 | Disk | `/System/Volumes/Data` | `/` | working drive |
+| Power | `macmon` system power | — | — |
+| Temperature | `macmon` CPU temperature | — | — |
 
-GPU shows `—` where no supported counter exists.
+GPU shows `—` where no supported counter exists. Power and temperature stay hidden until a reading arrives. `macmon` is optional; install it with `brew install macmon` to show power and temperature on Apple Silicon.
 
 ## Develop
 

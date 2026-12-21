@@ -49,6 +49,10 @@ struct Sample {
     disk_total: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cores: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    power: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
 }
 
 impl Default for Sample {
@@ -64,6 +68,8 @@ impl Default for Sample {
             disk_used: None,
             disk_total: None,
             cores: None,
+            power: None,
+            temperature: None,
         }
     }
 }
@@ -143,6 +149,8 @@ fn parse_sample(value: &Value) -> Option<Sample> {
         disk_used: optional("diskUsed"),
         disk_total: optional("diskTotal"),
         cores: optional("cores"),
+        power: optional("power"),
+        temperature: optional("temperature"),
     })
 }
 
@@ -657,6 +665,8 @@ mod tests {
             "diskUsed": 70,
             "diskTotal": 100,
             "cores": 10,
+            "power": 28.4,
+            "temperature": 64.2,
         })
     }
 
@@ -713,6 +723,8 @@ mod tests {
         assert_eq!(machines[0]["label"], "workstation");
         assert_eq!(machines[0]["latest"]["cpu"], 25.0);
         assert_eq!(machines[0]["latest"]["gpu"], 10.0);
+        assert_eq!(machines[0]["latest"]["power"], 28.4);
+        assert_eq!(machines[0]["latest"]["temperature"], 64.2);
     }
 
     #[test]
