@@ -491,21 +491,41 @@ module.exports = plugin.defineWindow((ctx) => {
                     return null
                 }
             }))
+            let currentKey = null
+            try {
+                currentKey = Servers.Current()
+            } catch {
+                currentKey = null
+            }
+            if (!currentKey) {
+                try {
+                    currentKey = Sessions.Routed()?.serverId ?? null
+                } catch {
+                    currentKey = null
+                }
+            }
             const nextMap = {}
             const nextLabels = {}
             let nextLocalId = ""
             let nextLocalKey = "local"
             let nextHub = ""
+            let localResult = null
+            let currentResult = null
+            let firstResult = null
             for (const item of results) {
                 if (!item) continue
                 nextMap[item.key] = item.info.id
                 nextLabels[item.key] = item.info.label
-                if (item.isLocal) {
-                    nextLocalKey = item.key
-                    nextLocalId = item.info.id
-                    if (item.info.hub) nextHub = item.info.hub
-                }
+                if (!firstResult) firstResult = item
+                if (item.isLocal) localResult = item
+                if (currentKey && item.key === currentKey) currentResult = item
             }
+            const chosen = localResult ?? currentResult ?? firstResult
+            if (chosen) {
+                nextLocalId = chosen.info.id
+                nextLocalKey = chosen.isLocal ? chosen.key : (currentKey || chosen.key)
+            }
+            nextHub = localResult?.info?.hub || currentResult?.info?.hub || firstResult?.info?.hub || ""
             if (!Http) nextHub = ""
             const modeChanged = nextHub !== hubUrl || nextLocalId !== localId
             hubUrl = nextHub
@@ -524,13 +544,15 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function hubMode() {
-        return Boolean(Http && hubUrl && localId)
+        return Boolean(Http && hubUrl)
     }
 
     function machineIdForServer(serverKey) {
         if (!serverKey) return ""
+        const mapped = serverMachine[serverKey]
+        if (mapped) return mapped
         if (serverKey === "local" || serverKey === "sidecar" || serverKey === localServerKey) return localId
-        return serverMachine[serverKey] ?? ""
+        return ""
     }
 
     async function hubFetch(path, timeout) {
@@ -993,12 +1015,14 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function historySection(view, now, width) {
-        const rangeControl = ui.segmented({
+        const rangeControl = ui.select({
             key: "stats-range",
-            items: RANGES.map((range) => ({ id: String(range.minutes), label: range.label })),
             value: String(rangeMinutes),
-            showLabels: true,
+            options: RANGES.map((range) => ({ value: String(range.minutes), label: range.label })),
+            label: "Time window",
             help: "Time window shown in the graphs",
+            shrink: true,
+            minW: 0,
             onChange: view.Handler((event) => {
                 if (typeof event.value === "string") selectRange(event.value)
             }),
@@ -1019,15 +1043,17 @@ module.exports = plugin.defineWindow((ctx) => {
             label: toggleLabel,
             onPress: view.Handler(() => toggleAllHistory()),
         }, [ui.text(toggleLabel, { ...LABEL, color: "text-muted", noWrap: true })])
-        const histStyleControl = ui.segmented({
+        const histStyleControl = ui.select({
             key: "stats-hist-style",
-            items: [
-                { id: "classic", label: "Raw" },
-                { id: "smooth", label: "Curved" },
-            ],
             value: histStyle,
-            showLabels: true,
+            options: [
+                { value: "classic", label: "Raw" },
+                { value: "smooth", label: "Curved" },
+            ],
+            label: "History chart style",
             help: "History chart style",
+            shrink: true,
+            minW: 0,
             onChange: view.Handler((event) => {
                 if (typeof event.value === "string") selectHistStyle(event.value)
             }),
