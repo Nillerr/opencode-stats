@@ -19,7 +19,7 @@ Add the package to `plugins` in `opencode.jsonc` on every machine that runs Open
 ```jsonc
 "plugins": [
   {
-    "package": "github:Nillerr/opencode-stats#semver:^0.1.30",
+    "package": "github:Nillerr/opencode-stats#semver:^0.1.31",
     "options": { "hub": "https://hub.example.com:49375" }
   }
 ]
@@ -48,7 +48,7 @@ Restart OpenCode Desktop and every `opencode serve` server, then approve the Sta
 
 ## Use
 
-- Click the CPU/GPU chip in a session header.
+- Click the CPU/memory chip in a session header.
 - Run `/stats` or "Stats: Open panel".
 - The Stats panel shows a row for each machine pushing samples to the hub, labeled by its hostname, with current power and CPU temperature at the right end of the row. A machine that stopped pushing shows its last sample with a "Last seen" note.
 - Live percentages animate changed digits where the host supports it, and the smooth live bars tween between samples unless reduced motion is on. The History header dropdowns switch the charts between Raw (raw samples) and Curved (resampled curves) and the time window. Both chart styles omit axis labels and grid lines.

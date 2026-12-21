@@ -1199,11 +1199,12 @@ module.exports = plugin.defineWindow((ctx) => {
                 const loading = !sample && !state?.error
                 const placeholder = loading ? 20 : null
                 const cpuValue = sample ? sample.cpu : placeholder
-                const gpuValue = sample ? sample.gpu : placeholder
+                const memory = sample && sample.memoryTotal > 0 ? sample.memory : null
+                const memoryValue = sample ? memory : placeholder
                 const cpu = sample ? percentText(sample.cpu) : loading ? "20%" : "—"
-                const gpu = sample && sample.gpu !== null ? percentText(sample.gpu) : loading ? "20%" : "—"
+                const memoryText = sample ? (memory === null ? "—" : percentText(memory)) : loading ? "20%" : "—"
                 const label = sample
-                    ? `CPU ${cpu} · GPU ${gpu} · Open Stats`
+                    ? `CPU ${cpu} · Memory ${memoryText} · Open Stats`
                     : state?.error ? "Stats unavailable · Open Stats" : "Open Stats"
                 const children = props.compact
                     ? [ui.icon("stats-rune:cpu", { size: 14 })]
@@ -1211,8 +1212,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         ui.icon("stats-rune:cpu", { size: 14 }),
                         metricValue(cpuValue, "text-base", 12, "regular", "chip-cpu"),
                         ui.box({ key: "chip-divider", w: 1, h: 10, fill: "border-weak" }),
-                        ui.icon("stats-rune:gpu", { size: 14 }),
-                        metricValue(gpuValue, "text-base", 12, "regular", "chip-gpu"),
+                        ui.icon("stats-rune:memory", { size: 14 }),
+                        metricValue(memoryValue, "text-base", 12, "regular", "chip-memory"),
                     ]
                 return ui.row(
                     {
