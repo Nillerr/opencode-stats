@@ -31,7 +31,8 @@ Restart OpenCode Desktop and every `opencode serve` server, then approve the Sta
 - Run `/stats` or "Stats: Open panel".
 - The Stats panel shows a row for This computer and each connected server. A server that does not run the server plugin shows an install hint in its row.
 - Live percentages animate changed digits where the host supports it, and bar fills tween between samples unless reduced motion is on.
-- History charts show one machine at a time, with a set of CPU, GPU, memory and disk graphs for each server in an accordion. CPU and GPU plot the peak of each bucket; memory and disk plot the average.
+- History shows CPU, GPU, Memory and Disk side by side for each server. Each machine has its own accordion, open by default, with a Collapse all / Expand all toggle beside the range selector.
+- The range selector picks the chart window (`5m`, `15m`, `1h`, `24h`, `7d`). Switching ranges keeps the current charts visible until the new snapshot arrives. CPU and GPU plot the peak of each bucket; memory and disk plot the average.
 
 ## Readings
 
