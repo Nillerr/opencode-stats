@@ -1,0 +1,36 @@
+{
+  "name": "@nillerr/opencode-stats",
+  "version": "0.1.0",
+  "description": "CPU, GPU, memory and disk across this computer and every connected OpenCode server",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nillerr/opencode-stats.git"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./gui-experimental": "./rune/opencode-stats/plugin.toml"
+  },
+  "files": [
+    "src/*.ts",
+    "rune/opencode-stats",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "2.2.0",
+    "zod": "^4.0.0"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
