@@ -13,14 +13,14 @@ Add the package to `plugins` in `opencode.jsonc` on each machine that runs OpenC
 
 ```jsonc
 "plugins": [
-  "github:Nillerr/opencode-stats#semver:^0.1.0"
+  "github:Nillerr/opencode-stats#semver:^0.1.1"
 ]
 ```
 
 Or run:
 
 ```sh
-opencode plugin add "github:Nillerr/opencode-stats#semver:^0.1.0"
+opencode plugin add "github:Nillerr/opencode-stats#semver:^0.1.1"
 ```
 
 Restart OpenCode Desktop and every `opencode serve` server, then approve the Stats plugin in Desktop when prompted.
@@ -30,7 +30,7 @@ Restart OpenCode Desktop and every `opencode serve` server, then approve the Sta
 - Click the CPU/GPU chip in a session header.
 - Run `/stats` or "Stats: Open panel".
 - The Stats panel shows a row for This computer and each connected server. A server that does not run the server plugin shows an install hint in its row.
-- History charts draw one line per server. CPU and GPU plot the peak of each bucket; memory and disk plot the average.
+- History charts show one machine at a time, with a set of CPU, GPU, memory and disk graphs for each server in an accordion. CPU and GPU plot the peak of each bucket; memory and disk plot the average.
 
 ## Readings
 

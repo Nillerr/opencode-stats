@@ -192,6 +192,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const changed = ctx.CreateSignal()
 
     let rangeMinutes = 15
+    let expanded = {}
     let machines = []
     let live = {}
     let history = {}
@@ -199,11 +200,21 @@ module.exports = plugin.defineWindow((ctx) => {
     let disposed = false
 
     ctx.BindHotState(
-        () => ({ rangeMinutes }),
+        () => ({ rangeMinutes, expanded }),
         (state) => {
             rangeMinutes = RANGES.some((range) => range.minutes === state?.rangeMinutes) ? state.rangeMinutes : 15
+            expanded = state?.expanded && typeof state.expanded === "object" ? state.expanded : {}
         },
     )
+
+    function isExpanded(key) {
+        return expanded[key] === true
+    }
+
+    function toggleMachine(key) {
+        expanded = { ...expanded, [key]: !expanded[key] }
+        changed.Fire()
+    }
 
     function ensureLive(key) {
         if (!live[key]) live[key] = { sample: null, at: 0, error: "", pending: false }
@@ -438,35 +449,99 @@ module.exports = plugin.defineWindow((ctx) => {
         return panel([ui.col({ w: "full", px: 16, gap: 12 }, blocks)])
     }
 
-    function chartSeries(field, from, to) {
-        const series = []
-        machines.forEach((machine, index) => {
-            const state = history[machine.key]
-            if (!state || state.samples.length === 0) return
-            if (field === "gpu") {
-                const latest = live[machine.key]?.sample ?? state.latest
-                if (latest && latest.gpu === null) return
-            }
-            const mode = field === "cpu" || field === "gpu" ? "max" : "avg"
-            const values = bucketSeries(state.samples, field, from, to, CHART_BUCKETS, mode)
-            if (!values) return
-            series.push({
-                name: machine.label,
-                values,
-                color: MACHINE_COLORS[index % MACHINE_COLORS.length],
-            })
-        })
-        return series
+    function machineColor(index) {
+        return MACHINE_COLORS[index % MACHINE_COLORS.length]
     }
 
-    function legendRow() {
-        if (machines.length <= 1) return null
-        return ui.row({ w: "full", gap: 12, wrap: true, align: "center" }, machines.map((machine, index) =>
-            ui.row({ key: `legend-${machine.key}`, gap: 5, align: "center" }, [
-                ui.box({ w: 6, h: 6, radius: 3, fill: MACHINE_COLORS[index % MACHINE_COLORS.length] }),
-                ui.text(machine.label, { ...LABEL, color: "text-muted", noWrap: true }),
+    function seriesFor(samples, field, from, to) {
+        const mode = field === "cpu" || field === "gpu" ? "max" : "avg"
+        return bucketSeries(samples, field, from, to, CHART_BUCKETS, mode)
+    }
+
+    function chartCard(machine, metric, values, color, message) {
+        const chartNode = values
+            ? ui.chart({
+                key: `chart-${machine.key}-${metric.field}`,
+                kind: "line",
+                w: "full",
+                height: 36,
+                range: [0, 100],
+                series: [{ values, color }],
+            })
+            : ui.text(message, { ...LABEL, color: "text-muted", py: 11 })
+        return ui.frame({
+            key: `chart-card-${machine.key}-${metric.field}`,
+            w: "full",
+            py: 6,
+            px: 8,
+            gap: 4,
+            radius: 6,
+            fill: "bg-base",
+            border: "border-base",
+            borderWidth: 0.5,
+        }, [
+            ui.row({ w: "full", align: "center", gap: 5 }, [
+                ui.icon(`stats-rune:${metric.icon}`, { size: 11 }),
+                ui.text(metric.label, { ...LABEL, color: "text-muted" }),
             ]),
-        ))
+            chartNode,
+        ])
+    }
+
+    const CHART_METRICS = [
+        { field: "cpu", label: "CPU", icon: "cpu" },
+        { field: "gpu", label: "GPU", icon: "gpu" },
+        { field: "memory", label: "Memory", icon: "memory" },
+        { field: "disk", label: "Disk", icon: "disk" },
+    ]
+
+    function machineHistory(machine, index, from, to, width, view) {
+        const state = history[machine.key]
+        const samples = state?.samples ?? []
+        const error = state?.error ?? ""
+        const color = machineColor(index)
+        const open = isExpanded(machine.key)
+        const header = ui.row({
+            key: `history-toggle-${machine.key}`,
+            w: "full",
+            h: 26,
+            px: 4,
+            gap: 6,
+            align: "center",
+            radius: 5,
+            hover: "surface-hover",
+            press: "surface-press",
+            role: "button",
+            focusable: true,
+            label: `${open ? "Hide" : "Show"} history graphs for ${machine.label}`,
+            onPress: view.Handler(() => toggleMachine(machine.key)),
+        }, [
+            ui.box({ w: 6, h: 6, radius: 3, fill: color }),
+            ui.icon(machine.isLocal ? "monitor" : "server", { size: 13, color: "icon-weak" }),
+            ui.text(machine.label, { ...LINE_MED, color: "text-chrome", grow: 1, shrink: true, minW: 0, truncate: true }),
+            ui.icon(open ? "chevron-down" : "chevron-right", { size: 12, color: "icon-weak" }),
+        ])
+        if (!open) {
+            return ui.col({ key: `history-${machine.key}`, w: "full", gap: 8 }, [header])
+        }
+        if (samples.length === 0) {
+            const message = error || "Collecting samples…"
+            return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6 }, [
+                header,
+                ui.text(message, { ...LABEL, color: error ? "status-warning" : "text-muted", wrap: true, pl: 4 }),
+            ])
+        }
+        const latest = live[machine.key]?.sample ?? state.latest
+        const cards = CHART_METRICS.map((metric) => {
+            if (metric.field === "gpu" && latest && latest.gpu === null) {
+                return chartCard(machine, metric, null, color, "No GPU counter")
+            }
+            const values = seriesFor(samples, metric.field, from, to)
+            return chartCard(machine, metric, values, color, "No samples in range")
+        })
+        const columns = width >= 400 ? 2 : 1
+        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 8 }, cards)
+        return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6 }, [header, charts])
     }
 
     function historySection(view, now, width) {
@@ -485,59 +560,19 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.text("History", { ...MUTED, shrink: true, minW: 0 }),
             rangeControl,
         ])
-        const metrics = [
-            { field: "cpu", label: "CPU", icon: "cpu" },
-            { field: "gpu", label: "GPU", icon: "gpu" },
-            { field: "memory", label: "Memory", icon: "memory" },
-            { field: "disk", label: "Disk", icon: "disk" },
-        ]
-        const cards = metrics.map((metric) => {
-            const series = chartSeries(metric.field, from, to)
-            const chartNode = series.length > 0
-                ? ui.chart({
-                    key: `chart-${metric.field}`,
-                    kind: "line",
-                    w: "full",
-                    height: 62,
-                    range: [0, 100],
-                    series,
-                })
-                : ui.text("Collecting samples…", { ...LABEL, color: "text-muted", py: 18 })
-            return ui.frame({
-                key: `chart-card-${metric.field}`,
-                w: "full",
-                py: 10,
-                px: 12,
-                gap: 6,
-                radius: 8,
-                fill: "bg-base",
-                border: "border-base",
-                borderWidth: 0.5,
-            }, [
-                ui.row({ w: "full", align: "center", gap: 6 }, [
-                    ui.icon(`stats-rune:${metric.icon}`, { size: 12 }),
-                    ui.text(metric.label, { ...MUTED }),
-                ]),
-                chartNode,
-            ])
-        })
-        const columns = width >= 400 ? 2 : 1
-        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 12 }, cards)
-        const caption = ui.row({ w: "full", justify: "between", align: "center" }, [
-            ui.text(formatTime(from, rangeMinutes), FAINT),
-            ui.text(formatTime(to, rangeMinutes), FAINT),
-        ])
         const children = [header]
-        const legend = legendRow()
-        if (legend) children.push(legend)
-        children.push(charts)
-        children.push(caption)
-        const errors = machines.map((machine) => history[machine.key]?.error).filter(Boolean)
-        const noSamples = machines.every((machine) => !(history[machine.key]?.samples?.length))
-        if (errors.length > 0 && noSamples) {
-            children.push(ui.text(errors[0], { ...LABEL, color: "status-warning", wrap: true }))
+        machines.forEach((machine, index) => {
+            if (index > 0) children.push(ui.box({ ...DIVIDER, my: 2 }))
+            children.push(machineHistory(machine, index, from, to, width, view))
+        })
+        if (machines.some((machine) => isExpanded(machine.key))) {
+            const caption = ui.row({ w: "full", justify: "between", align: "center" }, [
+                ui.text(formatTime(from, rangeMinutes), FAINT),
+                ui.text(formatTime(to, rangeMinutes), FAINT),
+            ])
+            children.push(caption)
         }
-        return ui.col({ w: "full", gap: 12 }, children)
+        return ui.col({ w: "full", gap: 10 }, children)
     }
 
     ctx.AddPanel({
@@ -564,6 +599,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 locale,
                 Math.floor(now / 1000),
                 machineSignature(machines),
+                machines.map((machine) => (isExpanded(machine.key) ? 1 : 0)).join(""),
                 machines.map((machine) => [
                     machine.key,
                     live[machine.key]?.sample?.time ?? 0,
