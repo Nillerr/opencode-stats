@@ -617,7 +617,7 @@ module.exports = plugin.defineWindow((ctx) => {
             w: "full",
             py: 8,
             px: 10,
-            gap: 8,
+            gap: 16,
             radius: 6,
             fill: "bg-base",
             border: "border-base",
