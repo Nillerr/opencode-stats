@@ -222,6 +222,14 @@ module.exports = plugin.defineWindow((ctx) => {
         changed.Fire()
     }
 
+    function toggleAllHistory() {
+        const expand = machines.length > 0 && machines.every((machine) => !isExpanded(machine.key))
+        const next = { ...expanded }
+        for (const machine of machines) next[machine.key] = expand
+        expanded = next
+        changed.Fire()
+    }
+
     function ensureLive(key) {
         if (!live[key]) live[key] = { sample: null, at: 0, error: "", pending: false }
         return live[key]
@@ -703,8 +711,25 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (typeof event.value === "string") selectRange(event.value)
             }),
         })
+        const allCollapsed = machines.length > 0 && machines.every((machine) => !isExpanded(machine.key))
+        const toggleLabel = allCollapsed ? "Expand all" : "Collapse all"
+        const toggleAll = ui.row({
+            key: "stats-toggle-all",
+            role: "button",
+            focusable: true,
+            h: 24,
+            px: 6,
+            radius: 5,
+            hover: "surface-hover",
+            press: "surface-press",
+            label: toggleLabel,
+            onPress: view.Handler(() => toggleAllHistory()),
+        }, [ui.text(toggleLabel, { ...LABEL, color: "text-muted", noWrap: true })])
         const header = ui.row({ w: "full", align: "center", justify: "between", gap: 8, wrap: true }, [
-            ui.text("History", { ...MUTED, shrink: true, minW: 0 }),
+            ui.row({ gap: 6, align: "center", shrink: true, minW: 0 }, [
+                ui.text("History", { ...MUTED, shrink: true, minW: 0 }),
+                toggleAll,
+            ]),
             rangeControl,
         ])
         const children = [header]
