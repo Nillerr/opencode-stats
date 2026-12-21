@@ -19,7 +19,7 @@ Add the package to `plugins` in `opencode.jsonc` on every machine that runs Open
 ```jsonc
 "plugins": [
   {
-    "package": "github:Nillerr/opencode-stats#semver:^0.1.18",
+    "package": "github:Nillerr/opencode-stats#semver:^0.1.19",
     "options": { "hub": "https://hub.example.com:49375" }
   }
 ]

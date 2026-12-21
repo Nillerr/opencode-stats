@@ -872,7 +872,7 @@ module.exports = plugin.defineWindow((ctx) => {
     function chartCard(machine, metric, values, color, note) {
         const chartNode = ui.chart({
             key: `chart-${machine.key}-${metric.field}`,
-            kind: "line",
+            kind: "sparkline",
             w: "full",
             height: 36,
             range: [0, 100],
