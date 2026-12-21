@@ -357,6 +357,29 @@ module.exports = plugin.defineWindow((ctx) => {
         return buildMachines(listed, current)
     }
 
+    function directoryFor(key) {
+        try {
+            const isLocalKey = key === "local"
+            const matches = (session) => session && session.directory && (session.serverId === key || (isLocalKey && session.serverId === "sidecar"))
+            const routed = Sessions.Routed()
+            if (matches(routed)) return routed.directory
+            const open = Sessions.Open()
+            const openMatch = open.find(matches)
+            if (openMatch) return openMatch.directory
+            const sessions = Sessions.List({ server: key })
+            const match = sessions.find((session) => session && session.directory)
+            if (match) return match.directory
+        } catch {
+            // Ignore session lookup failures.
+        }
+        return undefined
+    }
+
+    function targetOptions(key, timeout) {
+        const directory = directoryFor(key)
+        return { server: key, timeout, ...(directory ? { directory } : {}) }
+    }
+
     async function rpc(method, input, options) {
         const response = await Server.RpcAsync(RPC_ID, method, input, options)
         if (!response?.ok) {
@@ -376,7 +399,7 @@ module.exports = plugin.defineWindow((ctx) => {
             if (!force && state.at && now - state.at < LIVE_INTERVAL_MS - 250) return
             state.pending = true
             try {
-                const output = await rpc("resources", {}, { server: machine.key, timeout: 5 })
+                const output = await rpc("resources", {}, targetOptions(machine.key, 5))
                 const sample = parseSample(output)
                 state.sample = sample
                 state.error = ""
@@ -401,7 +424,7 @@ module.exports = plugin.defineWindow((ctx) => {
             state.pending = true
             let stale = false
             try {
-                const output = await rpc("snapshot", { minutes: targetRange }, { server: machine.key, timeout: 10 })
+                const output = await rpc("snapshot", { minutes: targetRange }, targetOptions(machine.key, 10))
                 if (targetRange === rangeMinutes) {
                     const snapshot = parseSnapshot(output)
                     state.samples = snapshot.samples
