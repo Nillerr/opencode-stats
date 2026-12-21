@@ -14,15 +14,79 @@ let history: History
 let historyError: string | null = null
 let diskPath: string | null = null
 
+function textOption(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : null
+}
+
+function hubUrlOption(value: unknown) {
+  const raw = textOption(value)
+  if (!raw) return null
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null
+    return url.toString().replace(/\/+$/, "")
+  } catch {
+    return null
+  }
+}
+
+type HubPush = {
+  hub: string
+  machine: { id: string; label: string; platform: string; version: string; cores: number }
+}
+
+let hubPush: HubPush | null = null
+let hubPushPending = false
+let hubPushFailing = false
+
+async function pushSample(hub: HubPush, sample: unknown) {
+  if (hubPushPending) return
+  hubPushPending = true
+  try {
+    const response = await fetch(`${hub.hub}/sample`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ machine: hub.machine, sample }),
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    if (hubPushFailing) console.info(`Stats: hub ${hub.hub} reachable again`)
+    hubPushFailing = false
+  } catch (error) {
+    if (!hubPushFailing) console.warn(`Stats: could not push to hub ${hub.hub}: ${String(error)}`)
+    hubPushFailing = true
+  } finally {
+    hubPushPending = false
+  }
+}
+
 export default Plugin.define({
   id: "opencode-stats",
   async setup(ctx) {
+    const options = ctx.options ?? {}
+    const hub = hubUrlOption(options.hub ?? process.env.OPENCODE_STATS_HUB)
+    const machineId = textOption(options.id) ?? hostname()
+    const machineLabel = textOption(options.name) ?? machineId.replace(/\.local$/i, "")
     if (owners++ === 0) {
       sampler = createSampler()
       const current = sampler
       history = new History(ctx.storage)
       historyError = null
       diskPath = null
+      hubPush = hub
+        ? {
+          hub,
+          machine: {
+            id: machineId,
+            label: machineLabel,
+            platform: process.platform,
+            version: ctx.app.version,
+            cores: cpus().length,
+          },
+        }
+        : null
+      hubPushPending = false
+      hubPushFailing = false
       try {
         await history.init()
       } catch (error) {
@@ -44,6 +108,9 @@ export default Plugin.define({
             diskTotal: disk?.total ?? 0,
             cores: cpus().length,
           })
+          if (hubPush) {
+            void pushSample(hubPush, sample)
+          }
           try {
             await history.record({
               time: sample.time,
@@ -66,6 +133,11 @@ export default Plugin.define({
     }
 
     await ctx.rpc.register(Stats, {
+      info: async () => ({
+        id: machineId,
+        label: machineLabel,
+        hub,
+      }),
       resources: async () => sampler.samples.at(-1) ?? null,
       snapshot: async ({ minutes = 60 }) => {
         const now = Date.now()
@@ -111,6 +183,7 @@ export default Plugin.define({
         console.error("Stats: could not save history", error)
       }
       sampler.samples.length = 0
+      hubPush = null
     }
   },
 })

@@ -120,6 +120,30 @@ function parseSnapshot(output) {
     }
 }
 
+function parseInfo(output) {
+    if (!output || typeof output !== "object") return null
+    const id = typeof output.id === "string" && output.id ? output.id : ""
+    if (!id) return null
+    const label = typeof output.label === "string" && output.label ? output.label : id
+    let hub = ""
+    if (typeof output.hub === "string" && output.hub) {
+        try {
+            const url = new URL(output.hub)
+            if (url.protocol === "http:" || url.protocol === "https:") hub = url.toString().replace(/\/+$/, "")
+        } catch {
+            hub = ""
+        }
+    }
+    return { id, label, hub }
+}
+
+function hubError(error) {
+    const message = String(error?.message ?? error ?? "")
+    if (/timeout|timed out/i.test(message)) return "Stats hub timed out"
+    if (/fetch|network|connect|unreachable/i.test(message)) return "Stats hub unreachable"
+    return message || "Stats hub unavailable"
+}
+
 function buildMachines(listed, current) {
     const entries = []
     const seen = new Set()
@@ -192,6 +216,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const System = ctx.GetService("System")
     const Theme = ctx.GetService("Theme")
     const App = ctx.GetService("App")
+    const Http = ctx.GetService("Http")
     const changed = ctx.CreateSignal()
 
     let rangeMinutes = 15
@@ -204,6 +229,14 @@ module.exports = plugin.defineWindow((ctx) => {
     let animationRunning = false
     let visible = true
     let disposed = false
+    let hubUrl = ""
+    let localId = ""
+    let localServerKey = "local"
+    let serverMachine = {}
+    let infoPending = false
+    let infoAt = 0
+    let hubErrorText = ""
+    let historyPending = false
 
     ctx.BindHotState(
         () => ({ rangeMinutes, expanded }),
@@ -391,6 +424,181 @@ module.exports = plugin.defineWindow((ctx) => {
         return result.output
     }
 
+    async function refreshInfo(force = false) {
+        if (infoPending) return
+        const now = System.Now()
+        if (!force && infoAt && now - infoAt < 15000) return
+        infoPending = true
+        try {
+            let listed = []
+            try {
+                const value = Servers.List()
+                listed = Array.isArray(value) ? value : []
+            } catch {
+                listed = []
+            }
+            const ready = listed.filter((server) => server && server.state === "ready" && typeof server.key === "string" && server.key)
+            const targets = ready.length > 0 ? ready : [{ key: "local", isLocal: true }]
+            const results = await Promise.all(targets.map(async (server) => {
+                try {
+                    const response = await Server.RpcAsync(RPC_ID, "info", {}, { server: server.key, timeout: 4 })
+                    if (!response?.ok) return null
+                    const result = response.json ?? (typeof response.text === "string" && response.text ? JSON.parse(response.text) : null)
+                    if (!result || !Object.hasOwn(result, "output")) return null
+                    const info = parseInfo(result.output)
+                    if (!info) return null
+                    const isLocal = server.isLocal === true || server.key === "local" || server.key === "sidecar"
+                    return { key: server.key, isLocal, info }
+                } catch {
+                    return null
+                }
+            }))
+            const nextMap = {}
+            let nextLocalId = ""
+            let nextLocalKey = "local"
+            let nextHub = ""
+            for (const item of results) {
+                if (!item) continue
+                nextMap[item.key] = item.info.id
+                if (item.isLocal) {
+                    nextLocalKey = item.key
+                    nextLocalId = item.info.id
+                    if (item.info.hub) nextHub = item.info.hub
+                }
+            }
+            if (!Http) nextHub = ""
+            const modeChanged = nextHub !== hubUrl || nextLocalId !== localId
+            hubUrl = nextHub
+            localId = nextLocalId
+            localServerKey = nextLocalKey
+            serverMachine = nextMap
+            if (modeChanged) {
+                hubErrorText = ""
+                changed.Fire()
+            }
+        } finally {
+            infoPending = false
+            infoAt = System.Now()
+        }
+    }
+
+    function hubMode() {
+        return Boolean(Http && hubUrl && localId)
+    }
+
+    function machineIdForServer(serverKey) {
+        if (!serverKey) return ""
+        if (serverKey === "local" || serverKey === "sidecar" || serverKey === localServerKey) return localId
+        return serverMachine[serverKey] ?? ""
+    }
+
+    async function hubFetch(path, timeout) {
+        const response = await Http.FetchAsync({ url: `${hubUrl}${path}`, method: "GET", timeout })
+        if (!response?.ok) {
+            const message = response?.json?.error ?? response?.error ?? `HTTP ${response?.status ?? 0}`
+            throw new Error(message)
+        }
+        const data = response.json ?? (typeof response.text === "string" && response.text ? JSON.parse(response.text) : null)
+        if (!data || typeof data !== "object") throw new Error("Invalid stats hub response")
+        return data
+    }
+
+    async function refreshLiveHub() {
+        const now = System.Now()
+        try {
+            const data = await hubFetch("/live", 5)
+            const listed = Array.isArray(data.machines) ? data.machines : []
+            const entries = []
+            for (const item of listed) {
+                if (!item || typeof item.id !== "string" || !item.id) continue
+                const isLocal = item.id === localId
+                const label = isLocal ? "This computer" : (typeof item.label === "string" && item.label ? item.label : item.id)
+                entries.push({
+                    key: item.id,
+                    label,
+                    isLocal,
+                    latest: parseSample(item.latest),
+                    updatedAt: num(item.updatedAt) ?? 0,
+                })
+            }
+            entries.sort((a, b) => {
+                if (a.isLocal !== b.isLocal) return a.isLocal ? -1 : 1
+                return a.label.localeCompare(b.label)
+            })
+            const next = entries.map(({ key, label, isLocal }) => ({ key, label, isLocal }))
+            const nextSignature = machineSignature(next)
+            const previousSignature = machineSignature(machines)
+            machines = next
+            hubErrorText = ""
+            for (const entry of entries) {
+                const state = ensureLive(entry.key)
+                if (entry.latest) {
+                    state.sample = entry.latest
+                    state.at = now
+                    animateTo(entry.key, entry.latest)
+                }
+                if (entry.updatedAt && now - entry.updatedAt > 15000) {
+                    state.error = `Last seen ${agoSince(now, entry.updatedAt)}`
+                } else {
+                    state.error = ""
+                }
+            }
+            if (nextSignature !== previousSignature) changed.Fire()
+        } catch (error) {
+            hubErrorText = hubError(error)
+            for (const machine of machines) {
+                ensureLive(machine.key).error = hubErrorText
+            }
+        }
+    }
+
+    async function refreshHistoryHub(force) {
+        if (historyPending) return
+        const now = System.Now()
+        const fresh = machines.length > 0 && machines.every((machine) => {
+            const state = ensureHistory(machine.key)
+            return state.minutes === rangeMinutes && state.at && now - state.at < HISTORY_INTERVAL_MS
+        })
+        if (!force && fresh) return
+        const targetRange = rangeMinutes
+        historyPending = true
+        let stale = false
+        try {
+            const data = await hubFetch(`/history?minutes=${targetRange}`, 10)
+            if (targetRange === rangeMinutes) {
+                const listed = Array.isArray(data.machines) ? data.machines : []
+                const samplesById = new Map()
+                for (const item of listed) {
+                    if (!item || typeof item.id !== "string") continue
+                    const samples = Array.isArray(item.samples) ? item.samples.map(parseChartPoint).filter(Boolean) : []
+                    samplesById.set(item.id, samples)
+                }
+                for (const machine of machines) {
+                    const state = ensureHistory(machine.key)
+                    state.samples = samplesById.get(machine.key) ?? []
+                    state.minutes = targetRange
+                    state.error = ""
+                    state.at = System.Now()
+                }
+            } else {
+                stale = true
+            }
+        } catch (error) {
+            if (targetRange === rangeMinutes) {
+                for (const machine of machines) {
+                    const state = ensureHistory(machine.key)
+                    state.error = hubError(error)
+                    state.at = System.Now()
+                }
+            } else {
+                stale = true
+            }
+        } finally {
+            historyPending = false
+        }
+        if (stale && !disposed) task.spawn(() => refreshHistoryHub(true).catch(() => {}))
+    }
+
     async function refreshLive(force) {
         const now = System.Now()
         await Promise.all(machines.map(async (machine) => {
@@ -464,6 +672,17 @@ module.exports = plugin.defineWindow((ctx) => {
 
     async function refresh(force = false) {
         if (disposed) return
+        if (hubMode()) {
+            changed.Fire()
+            try {
+                await refreshLiveHub()
+                changed.Fire()
+                if (panelVisible()) await refreshHistoryHub(force)
+            } finally {
+                changed.Fire()
+            }
+            return
+        }
         const next = listMachines()
         const nextSignature = machineSignature(next)
         const previousSignature = machineSignature(machines)
@@ -775,6 +994,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 themeId,
                 locale,
                 Math.floor(now / 1000),
+                hubErrorText,
                 machineSignature(machines),
                 machines.map((machine) => (isExpanded(machine.key) ? 1 : 0)).join(""),
                 machines.map((machine) => [
@@ -789,6 +1009,11 @@ module.exports = plugin.defineWindow((ctx) => {
             ].join(":")
             return view.Memo("stats", version, () => {
                 if (machines.length === 0) {
+                    if (hubErrorText) {
+                        return ui.row({ w: "full", minH: 120, center: true }, [
+                            ui.text(hubErrorText, { ...LABEL, color: "status-warning" }),
+                        ])
+                    }
                     return ui.row({ w: "full", minH: 120, center: true }, [ui.loader({})])
                 }
                 const latestAt = machines.reduce((max, machine) => Math.max(max, live[machine.key]?.at ?? 0), 0)
@@ -846,8 +1071,9 @@ module.exports = plugin.defineWindow((ctx) => {
         render: (view, props) => {
             const session = Sessions.Routed()
             if (!props.active || props.sessionId !== session?.id) return null
-            const key = session?.serverId ?? Servers.Current() ?? "local"
-            const state = live[key]
+            const serverKey = session?.serverId ?? Servers.Current() ?? "local"
+            const key = hubMode() ? machineIdForServer(serverKey) : serverKey
+            const state = key ? live[key] : null
             const sample = state?.sample ?? null
             const version = [
                 key,
@@ -897,7 +1123,10 @@ module.exports = plugin.defineWindow((ctx) => {
     })
 
     Servers.Changed.Connect(() => {
-        task.spawn(() => refresh(true).catch(() => {}))
+        task.spawn(async () => {
+            await refreshInfo(true).catch(() => {})
+            await refresh(true).catch(() => {})
+        })
     })
     Sessions.RoutedChanged.Connect(() => {
         changed.Fire()
@@ -916,6 +1145,9 @@ module.exports = plugin.defineWindow((ctx) => {
         while (true) {
             await task.wait(2)
             if (!visible || disposed) continue
+            if (!hubMode() && (!hubUrl || !localId)) {
+                await refreshInfo(false).catch(() => {})
+            }
             await refresh(false).catch(() => {})
         }
     })
@@ -924,5 +1156,8 @@ module.exports = plugin.defineWindow((ctx) => {
         task.cancel(ticker)
     })
 
-    task.spawn(() => refresh(true).catch(() => {}))
+    task.spawn(async () => {
+        await refreshInfo(true).catch(() => {})
+        await refresh(true).catch(() => {})
+    })
 })

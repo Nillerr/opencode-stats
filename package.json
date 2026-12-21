@@ -1,6 +1,6 @@
 {
   "name": "@nillerr/opencode-stats",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "CPU, GPU, memory and disk across this computer and every connected OpenCode server",
   "type": "module",
   "license": "MIT",
@@ -26,7 +26,8 @@
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "hub": "bun src/hub.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

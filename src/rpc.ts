@@ -35,13 +35,24 @@ export const Snapshot = z.object({
   diskPath: z.string().nullable(),
 })
 
+export const Info = z.object({
+  id: z.string(),
+  label: z.string(),
+  hub: z.string().nullable(),
+})
+
 export type ChartPoint = z.infer<typeof ChartPoint>
 export type Sample = z.infer<typeof Sample>
 export type Snapshot = z.infer<typeof Snapshot>
+export type Info = z.infer<typeof Info>
 
 export const Stats = Rpc.define({
   id: "opencode-stats",
   methods: {
+    info: {
+      input: z.object({}),
+      output: Info,
+    },
     snapshot: {
       input: z.object({ minutes: z.number().int().min(1).max(43200).optional() }),
       output: Snapshot,
