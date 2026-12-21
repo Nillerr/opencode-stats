@@ -162,9 +162,8 @@ function buildMachines(listed, current) {
     if (current && typeof current === "string" && !entries.some((entry) => entry.key === current)) {
         entries.push({ key: current, label: current, isLocal: false })
     }
-    const local = entries.filter((entry) => entry.isLocal)
-    const remote = entries.filter((entry) => !entry.isLocal)
-    return [...local, ...remote]
+    entries.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key))
+    return entries
 }
 
 function machineSignature(machines) {
@@ -581,10 +580,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     updatedAt: num(item.updatedAt) ?? 0,
                 })
             }
-            entries.sort((a, b) => {
-                if (a.isLocal !== b.isLocal) return a.isLocal ? -1 : 1
-                return a.label.localeCompare(b.label)
-            })
+            entries.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key))
             const next = entries.map(({ key, label, isLocal }) => ({ key, label, isLocal }))
             const nextSignature = machineSignature(next)
             const previousSignature = machineSignature(machines)
