@@ -366,8 +366,8 @@ module.exports = plugin.defineWindow((ctx) => {
             const open = Sessions.Open()
             const openMatch = open.find(matches)
             if (openMatch) return openMatch.directory
-            const sessions = Sessions.List({ server: key })
-            const match = sessions.find((session) => session && session.directory)
+            const sessions = Sessions.List({ server: "*" })
+            const match = sessions.find(matches)
             if (match) return match.directory
         } catch {
             // Ignore session lookup failures.
