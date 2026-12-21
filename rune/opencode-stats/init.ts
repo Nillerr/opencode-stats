@@ -30,7 +30,6 @@ const LINE_MED = Object.freeze({ size: 13, weight: "medium", lineHeight: 16, tra
 const MUTED = Object.freeze({ ...LINE, color: "text-muted" })
 const FAINT = Object.freeze({ size: 11, weight: "regular", lineHeight: 14, color: "text-faint", tabular: true })
 const LABEL = Object.freeze({ size: 11, weight: "regular", lineHeight: 14, color: "text-faint" })
-const TRACK = Object.freeze({ w: "full", h: 4, radius: 2, fill: "surface-3", clip: true })
 const DIVIDER = Object.freeze({ w: "full", h: 0.5, fill: "border-base" })
 
 function num(value) {
@@ -251,7 +250,6 @@ module.exports = plugin.defineWindow((ctx) => {
 
     let rangeMinutes = 15
     let expanded = {}
-    let barStyle = "smooth"
     let histStyle = "smooth"
     let machines = []
     let live = {}
@@ -272,11 +270,10 @@ module.exports = plugin.defineWindow((ctx) => {
     let historyPending = false
 
     ctx.BindHotState(
-        () => ({ rangeMinutes, expanded, barStyle, histStyle }),
+        () => ({ rangeMinutes, expanded, histStyle }),
         (state) => {
             rangeMinutes = RANGES.some((range) => range.minutes === state?.rangeMinutes) ? state.rangeMinutes : 15
             expanded = state?.expanded && typeof state.expanded === "object" ? state.expanded : {}
-            barStyle = state?.barStyle === "classic" ? "classic" : "smooth"
             histStyle = state?.histStyle === "classic" ? "classic" : "smooth"
         },
     )
@@ -773,13 +770,6 @@ module.exports = plugin.defineWindow((ctx) => {
         task.spawn(() => refresh(true).catch(() => {}))
     }
 
-    function selectBarStyle(value) {
-        const next = value === "smooth" ? "smooth" : "classic"
-        if (next === barStyle) return
-        barStyle = next
-        changed.Fire()
-    }
-
     function selectHistStyle(value) {
         const next = value === "classic" ? "classic" : "smooth"
         if (next === histStyle) return
@@ -800,24 +790,14 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function track(fill, danger, key) {
         const f = Math.min(Math.max(fill, 0), 1)
-        if (barStyle === "smooth") {
-            return ui.progressBar({
-                ...(key ? { key } : {}),
-                w: "full",
-                value: f * 100,
-                max: 100,
-                height: 4,
-                tone: danger ? "danger" : "neutral",
-            })
-        }
-        const children = []
-        if (f > 0) {
-            children.push(ui.box({ h: 4, grow: f, fill: danger ? "status-danger-strong" : "surface-inverse" }))
-        }
-        if (f < 1) {
-            children.push(ui.spacer({ grow: 1 - f }))
-        }
-        return ui.row({ ...TRACK, ...(key ? { key } : {}) }, children)
+        return ui.progressBar({
+            ...(key ? { key } : {}),
+            w: "full",
+            value: f * 100,
+            max: 100,
+            height: 4,
+            tone: danger ? "danger" : "neutral",
+        })
     }
 
     function metricValue(value, color, size = 13, weight = "medium", key) {
@@ -1060,7 +1040,7 @@ module.exports = plugin.defineWindow((ctx) => {
         })
         const header = ui.row({ w: "full", align: "center", justify: "between", gap: 8, wrap: true }, [
             ui.text("History", { ...MUTED, shrink: true, minW: 0 }),
-            ui.row({ gap: 8, align: "center" }, [histStyleControl, toggleAll, rangeControl]),
+            ui.row({ gap: 8, align: "center" }, [histStyleControl, rangeControl, toggleAll]),
         ])
         const children = [header]
         machines.forEach((machine, index) => {
@@ -1089,7 +1069,6 @@ module.exports = plugin.defineWindow((ctx) => {
             const version = [
                 changed.Version(),
                 rangeMinutes,
-                barStyle,
                 histStyle,
                 width,
                 themeId,
@@ -1118,19 +1097,6 @@ module.exports = plugin.defineWindow((ctx) => {
                     return ui.row({ w: "full", minH: 120, center: true }, [ui.loader({})])
                 }
                 const latestAt = machines.reduce((max, machine) => Math.max(max, live[machine.key]?.at ?? 0), 0)
-                const barStyleControl = ui.segmented({
-                    key: "stats-bar-style",
-                    items: [
-                        { id: "classic", label: "Classic" },
-                        { id: "smooth", label: "Smooth" },
-                    ],
-                    value: barStyle,
-                    showLabels: true,
-                    help: "Bar style",
-                    onChange: view.Handler((event) => {
-                        if (typeof event.value === "string") selectBarStyle(event.value)
-                    }),
-                })
                 const header = ui.row({ w: "full", gap: 10, align: "center" }, [
                     ui.text("System", {
                         size: 15,
@@ -1142,7 +1108,6 @@ module.exports = plugin.defineWindow((ctx) => {
                         minW: 0,
                     }),
                     ui.text(latestAt ? `updated ${agoSince(now, latestAt)}` : "", FAINT),
-                    barStyleControl,
                     ui.row({
                         key: "stats-refresh",
                         role: "button",
