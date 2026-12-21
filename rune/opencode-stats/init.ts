@@ -1145,8 +1145,9 @@ module.exports = plugin.defineWindow((ctx) => {
         while (true) {
             await task.wait(2)
             if (!visible || disposed) continue
-            if (!hubMode() && (!hubUrl || !localId)) {
-                await refreshInfo(false).catch(() => {})
+            const infoAge = System.Now() - infoAt
+            if (!infoPending && (hubMode() ? infoAge > 30000 : infoAge > 15000)) {
+                await refreshInfo(true).catch(() => {})
             }
             await refresh(false).catch(() => {})
         }
