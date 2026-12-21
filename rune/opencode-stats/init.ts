@@ -685,8 +685,8 @@ module.exports = plugin.defineWindow((ctx) => {
             const values = seriesFor(samples, metric.field, from, to)
             return chartCard(machine, metric, values, color, "No samples in range")
         })
-        const columns = width >= 400 ? 2 : 1
-        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 10, enter: "fade" }, cards)
+        const columns = width >= 420 ? 4 : width >= 280 ? 2 : 1
+        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 8, enter: "fade" }, cards)
         return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6, layout: true }, [header, charts])
     }
 
