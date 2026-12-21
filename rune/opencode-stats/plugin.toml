@@ -1,6 +1,6 @@
 id = "stats-rune"
 name = "Stats"
-version = "0.1.20"
+version = "0.1.21"
 contract = "1.22"
 description = "CPU, GPU, memory and disk across this computer and every connected server"
 entry = "init.ts"

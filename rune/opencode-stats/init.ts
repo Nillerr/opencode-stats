@@ -207,6 +207,36 @@ function bucketSeries(samples, field, from, to, buckets, mode) {
     return values
 }
 
+function smoothSeries(values, points = 144) {
+    if (!Array.isArray(values) || values.length === 0) return []
+    if (values.length < 3) return values.slice()
+    const n = values.length
+    const smoothed = new Array(n)
+    for (let index = 0; index < n; index += 1) {
+        const a = values[Math.max(0, index - 1)]
+        const b = values[index]
+        const c = values[Math.min(n - 1, index + 1)]
+        const p = values[Math.max(0, index - 2)]
+        const q = values[Math.min(n - 1, index + 2)]
+        smoothed[index] = (p + 2 * a + 3 * b + 2 * c + q) / 9
+    }
+    const result = new Array(points)
+    for (let step = 0; step < points; step += 1) {
+        const position = (step / (points - 1)) * (n - 1)
+        const index = Math.min(n - 2, Math.floor(position))
+        const t = position - index
+        const p0 = smoothed[Math.max(0, index - 1)]
+        const p1 = smoothed[index]
+        const p2 = smoothed[Math.min(n - 1, index + 1)]
+        const p3 = smoothed[Math.min(n - 1, index + 2)]
+        const t2 = t * t
+        const t3 = t2 * t
+        const value = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+        result[step] = clamp(value)
+    }
+    return result
+}
+
 module.exports = plugin.defineWindow((ctx) => {
     const Server = ctx.GetService("Server")
     const Servers = ctx.GetService("Servers")
@@ -879,13 +909,16 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function chartCard(machine, metric, values, color, note) {
+        const raw = values ?? []
+        const smooth = histStyle === "smooth"
+        const seriesValues = smooth ? smoothSeries(raw) : raw
         const chartNode = ui.chart({
             key: `chart-${machine.key}-${metric.field}`,
-            kind: histStyle === "classic" ? "line" : "sparkline",
+            kind: smooth ? "sparkline" : "line",
             w: "full",
             height: 36,
             range: [0, 100],
-            series: [{ values: values ?? [], color }],
+            series: [{ values: seriesValues, color }],
         })
         return ui.frame({
             key: `chart-card-${machine.key}-${metric.field}`,
