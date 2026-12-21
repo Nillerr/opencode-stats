@@ -155,10 +155,10 @@ function buildMachines(listed, current) {
         const name = typeof server.name === "string" && server.name
             ? server.name
             : (typeof server.label === "string" && server.label ? server.label : server.key)
-        entries.push({ key: server.key, label: isLocal ? "This computer" : name, isLocal })
+        entries.push({ key: server.key, label: name, isLocal })
     }
     if (!entries.some((entry) => entry.isLocal)) {
-        entries.unshift({ key: "local", label: "This computer", isLocal: true })
+        entries.unshift({ key: "local", label: "local", isLocal: true })
     }
     if (current && typeof current === "string" && !entries.some((entry) => entry.key === current)) {
         entries.push({ key: current, label: current, isLocal: false })
@@ -233,6 +233,7 @@ module.exports = plugin.defineWindow((ctx) => {
     let localId = ""
     let localServerKey = "local"
     let serverMachine = {}
+    let serverLabels = {}
     let infoPending = false
     let infoAt = 0
     let hubErrorText = ""
@@ -387,7 +388,10 @@ module.exports = plugin.defineWindow((ctx) => {
         } catch {
             current = null
         }
-        return buildMachines(listed, current)
+        return buildMachines(listed, current).map((machine) => {
+            const label = serverLabels[machine.key]
+            return label ? { ...machine, label } : machine
+        })
     }
 
     function directoryFor(key) {
@@ -454,12 +458,14 @@ module.exports = plugin.defineWindow((ctx) => {
                 }
             }))
             const nextMap = {}
+            const nextLabels = {}
             let nextLocalId = ""
             let nextLocalKey = "local"
             let nextHub = ""
             for (const item of results) {
                 if (!item) continue
                 nextMap[item.key] = item.info.id
+                nextLabels[item.key] = item.info.label
                 if (item.isLocal) {
                     nextLocalKey = item.key
                     nextLocalId = item.info.id
@@ -472,6 +478,7 @@ module.exports = plugin.defineWindow((ctx) => {
             localId = nextLocalId
             localServerKey = nextLocalKey
             serverMachine = nextMap
+            serverLabels = nextLabels
             if (modeChanged) {
                 hubErrorText = ""
                 changed.Fire()
@@ -512,7 +519,7 @@ module.exports = plugin.defineWindow((ctx) => {
             for (const item of listed) {
                 if (!item || typeof item.id !== "string" || !item.id) continue
                 const isLocal = item.id === localId
-                const label = isLocal ? "This computer" : (typeof item.label === "string" && item.label ? item.label : item.id)
+                const label = typeof item.label === "string" && item.label ? item.label : item.id
                 entries.push({
                     key: item.id,
                     label,
