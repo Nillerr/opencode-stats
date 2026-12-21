@@ -251,7 +251,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     let rangeMinutes = 15
     let expanded = {}
-    let barStyle = "classic"
+    let barStyle = "smooth"
     let histStyle = "smooth"
     let machines = []
     let live = {}
@@ -276,7 +276,7 @@ module.exports = plugin.defineWindow((ctx) => {
         (state) => {
             rangeMinutes = RANGES.some((range) => range.minutes === state?.rangeMinutes) ? state.rangeMinutes : 15
             expanded = state?.expanded && typeof state.expanded === "object" ? state.expanded : {}
-            barStyle = state?.barStyle === "smooth" ? "smooth" : "classic"
+            barStyle = state?.barStyle === "classic" ? "classic" : "smooth"
             histStyle = state?.histStyle === "classic" ? "classic" : "smooth"
         },
     )
@@ -1022,8 +1022,8 @@ module.exports = plugin.defineWindow((ctx) => {
         const histStyleControl = ui.segmented({
             key: "stats-hist-style",
             items: [
-                { id: "classic", label: "Classic" },
-                { id: "smooth", label: "Smooth" },
+                { id: "classic", label: "Raw" },
+                { id: "smooth", label: "Curved" },
             ],
             value: histStyle,
             showLabels: true,
