@@ -11,6 +11,9 @@ const RPC_ID = "opencode-stats"
 const LIVE_INTERVAL_MS = 2000
 const HISTORY_INTERVAL_MS = 10000
 const CHART_BUCKETS = 72
+const ANIMATION_MS = 500
+const ANIMATION_FRAME = 1 / 30
+const ANIMATED_FIELDS = ["cpu", "gpu", "memory", "disk"]
 
 const RANGES = [
     { minutes: 5, label: "5m" },
@@ -196,6 +199,9 @@ module.exports = plugin.defineWindow((ctx) => {
     let machines = []
     let live = {}
     let history = {}
+    let displayed = {}
+    let animations = {}
+    let animationRunning = false
     let visible = true
     let disposed = false
 
@@ -224,6 +230,106 @@ module.exports = plugin.defineWindow((ctx) => {
     function ensureHistory(key) {
         if (!history[key]) history[key] = { samples: [], latest: null, at: 0, minutes: 0, error: "", pending: false }
         return history[key]
+    }
+
+    function hasAnimations() {
+        for (const key of Object.keys(animations)) {
+            if (Object.keys(animations[key]).length > 0) return true
+        }
+        return false
+    }
+
+    function stepAnimations() {
+        const now = System.Now()
+        let active = false
+        for (const key of Object.keys(animations)) {
+            const fields = animations[key]
+            const current = displayed[key]
+            if (!current) {
+                delete animations[key]
+                continue
+            }
+            for (const field of ANIMATED_FIELDS) {
+                const animation = fields[field]
+                if (!animation) continue
+                const progress = Math.min(1, Math.max(0, (now - animation.start) / ANIMATION_MS))
+                const eased = 1 - (1 - progress) ** 3
+                current[field] = animation.from + (animation.to - animation.from) * eased
+                if (progress >= 1) {
+                    current[field] = animation.to
+                    delete fields[field]
+                } else {
+                    active = true
+                }
+            }
+            if (Object.keys(fields).length === 0) delete animations[key]
+        }
+        return active
+    }
+
+    function scheduleAnimation() {
+        if (animationRunning || disposed) return
+        animationRunning = true
+        task.spawn(async () => {
+            try {
+                while (!disposed) {
+                    const active = stepAnimations()
+                    changed.Fire()
+                    if (!active) break
+                    await task.wait(ANIMATION_FRAME)
+                }
+            } finally {
+                animationRunning = false
+                if (!disposed && hasAnimations()) scheduleAnimation()
+            }
+        })
+    }
+
+    function animateTo(key, sample) {
+        const target = {
+            cpu: clamp(sample.cpu),
+            gpu: sample.gpu === null ? null : clamp(sample.gpu),
+            memory: sample.memoryTotal > 0 ? clamp(sample.memory) : null,
+            disk: sample.diskTotal > 0 ? clamp(sample.disk) : null,
+        }
+        const current = displayed[key]
+        if (!current) {
+            displayed[key] = {
+                cpu: target.cpu,
+                gpu: target.gpu ?? 0,
+                memory: target.memory ?? 0,
+                disk: target.disk ?? 0,
+            }
+            return
+        }
+        const reduce = typeof System.ReducedMotion === "function" && System.ReducedMotion()
+        const animate = panelVisible() && visible && !reduce
+        const now = System.Now()
+        const fields = animations[key] ?? (animations[key] = {})
+        for (const field of ANIMATED_FIELDS) {
+            const to = target[field]
+            if (to === null) continue
+            const from = current[field] ?? to
+            if (!animate || Math.abs(to - from) < 0.05) {
+                current[field] = to
+                delete fields[field]
+                continue
+            }
+            fields[field] = { from, to, start: now }
+        }
+        if (Object.keys(fields).length > 0) scheduleAnimation()
+        else delete animations[key]
+    }
+
+    function displayedFor(key, sample) {
+        const current = displayed[key]
+        if (current) return current
+        return {
+            cpu: sample ? clamp(sample.cpu) : 0,
+            gpu: sample && sample.gpu !== null ? clamp(sample.gpu) : 0,
+            memory: sample && sample.memoryTotal > 0 ? clamp(sample.memory) : 0,
+            disk: sample && sample.diskTotal > 0 ? clamp(sample.disk) : 0,
+        }
     }
 
     function listMachines() {
@@ -263,8 +369,10 @@ module.exports = plugin.defineWindow((ctx) => {
             state.pending = true
             try {
                 const output = await rpc("resources", {}, { server: machine.key, timeout: 5 })
-                state.sample = parseSample(output)
+                const sample = parseSample(output)
+                state.sample = sample
                 state.error = ""
+                if (sample) animateTo(machine.key, sample)
             } catch (error) {
                 state.error = friendlyError(error)
             } finally {
@@ -295,6 +403,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     if (!liveState.sample || snapshot.latest.time >= liveState.sample.time) {
                         liveState.sample = snapshot.latest
                         liveState.error = ""
+                        animateTo(machine.key, snapshot.latest)
                     }
                 }
             } catch (error) {
@@ -367,7 +476,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const f = Math.min(Math.max(fill, 0), 1)
         const children = []
         if (f > 0) {
-            children.push(ui.box({ h: 4, grow: f, fill: danger ? "status-danger-strong" : "surface-inverse", layout: true }))
+            children.push(ui.box({ h: 4, grow: f, fill: danger ? "status-danger-strong" : "surface-inverse" }))
         }
         if (f < 1) {
             children.push(ui.spacer({ grow: 1 - f }))
@@ -411,7 +520,7 @@ module.exports = plugin.defineWindow((ctx) => {
         )
     }
 
-    function metricCell(icon, value, detail) {
+    function metricCell(icon, value, bar, detail) {
         const pct = value === null ? null : clamp(value)
         const danger = pct !== null && pct >= 90
         const color = pct === null ? "text-muted" : danger ? "status-danger-strong" : "text-chrome"
@@ -420,13 +529,15 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.icon(`stats-rune:${icon}`, { size: 13 }),
                 metricValue(pct, color, 13, "medium", `metric-${icon}`),
             ]),
-            track(pct === null ? 0 : pct / 100, danger),
+            track(bar === null ? 0 : bar / 100, danger),
         ])
     }
 
-    function metricCells(sample) {
+    function metricCells(sample, key) {
+        const shown = displayedFor(key, sample)
         const memory = sample && sample.memoryTotal > 0 ? sample.memory : null
         const disk = sample && sample.diskTotal > 0 ? sample.disk : null
+        const gpu = sample && sample.gpu !== null ? sample.gpu : null
         const cpuDetail = sample
             ? `CPU ${percentText(sample.cpu)} · ${sample.cores} cores`
             : "CPU waiting for sample"
@@ -440,10 +551,10 @@ module.exports = plugin.defineWindow((ctx) => {
             ? `Disk ${percentText(disk)} · ${bytes(sample.diskUsed)} of ${bytes(sample.diskTotal)} used`
             : "Disk unavailable"
         return ui.row({ w: "full", gap: 12, align: "start" }, [
-            metricCell("cpu", sample ? sample.cpu : null, cpuDetail),
-            metricCell("gpu", sample ? sample.gpu : null, gpuDetail),
-            metricCell("memory", memory, memoryDetail),
-            metricCell("disk", disk, diskDetail),
+            metricCell("cpu", sample ? sample.cpu : null, sample ? shown.cpu : null, cpuDetail),
+            metricCell("gpu", gpu, gpu === null ? null : shown.gpu, gpuDetail),
+            metricCell("memory", memory, memory === null ? null : shown.memory, memoryDetail),
+            metricCell("disk", disk, disk === null ? null : shown.disk, diskDetail),
         ])
     }
 
@@ -459,7 +570,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (connecting) headerChildren.push(ui.text("connecting", FAINT))
         const children = [
             ui.row({ w: "full", align: "center", gap: 8, h: 20 }, headerChildren),
-            metricCells(sample),
+            metricCells(sample, machine.key),
         ]
         if (error) children.push(ui.text(error, { ...LABEL, color: "status-warning", wrap: true }))
         return ui.col({ key: `machine-${machine.key}`, w: "full", gap: 8 }, children)
