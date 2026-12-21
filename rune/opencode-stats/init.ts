@@ -914,7 +914,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const seriesValues = smooth ? smoothSeries(raw) : raw
         const chartNode = ui.chart({
             key: `chart-${machine.key}-${metric.field}`,
-            kind: smooth ? "sparkline" : "line",
+            kind: "sparkline",
             w: "full",
             height: 36,
             range: [0, 100],
