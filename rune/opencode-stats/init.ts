@@ -143,6 +143,18 @@ function hubError(error) {
     return message || "Stats hub unavailable"
 }
 
+function displayLabel(value) {
+    return String(value ?? "").replace(/\.local$/i, "")
+}
+
+function sortKey(machine) {
+    return displayLabel(machine.label || machine.key).toLowerCase()
+}
+
+function sortMachines(entries) {
+    return entries.sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || String(a.key).localeCompare(String(b.key)))
+}
+
 function buildMachines(listed, current) {
     const entries = []
     const seen = new Set()
@@ -154,16 +166,15 @@ function buildMachines(listed, current) {
         const name = typeof server.name === "string" && server.name
             ? server.name
             : (typeof server.label === "string" && server.label ? server.label : server.key)
-        entries.push({ key: server.key, label: name, isLocal })
+        entries.push({ key: server.key, label: displayLabel(name), isLocal })
     }
     if (!entries.some((entry) => entry.isLocal)) {
         entries.unshift({ key: "local", label: "local", isLocal: true })
     }
     if (current && typeof current === "string" && !entries.some((entry) => entry.key === current)) {
-        entries.push({ key: current, label: current, isLocal: false })
+        entries.push({ key: current, label: displayLabel(current), isLocal: false })
     }
-    entries.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key))
-    return entries
+    return sortMachines(entries)
 }
 
 function machineSignature(machines) {
@@ -571,7 +582,7 @@ module.exports = plugin.defineWindow((ctx) => {
             for (const item of listed) {
                 if (!item || typeof item.id !== "string" || !item.id) continue
                 const isLocal = item.id === localId
-                const label = typeof item.label === "string" && item.label ? item.label : item.id
+                const label = displayLabel(typeof item.label === "string" && item.label ? item.label : item.id)
                 entries.push({
                     key: item.id,
                     label,
@@ -580,7 +591,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     updatedAt: num(item.updatedAt) ?? 0,
                 })
             }
-            entries.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key))
+            sortMachines(entries)
             const next = entries.map(({ key, label, isLocal }) => ({ key, label, isLocal }))
             const nextSignature = machineSignature(next)
             const previousSignature = machineSignature(machines)
