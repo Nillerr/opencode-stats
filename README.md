@@ -19,7 +19,7 @@ Add the package to `plugins` in `opencode.jsonc` on every machine that runs Open
 ```jsonc
 "plugins": [
   {
-    "package": "github:Nillerr/opencode-stats#semver:^0.1.19",
+    "package": "github:Nillerr/opencode-stats#semver:^0.1.20",
     "options": { "hub": "https://hub.example.com:49375" }
   }
 ]
@@ -51,7 +51,7 @@ Restart OpenCode Desktop and every `opencode serve` server, then approve the Sta
 - Click the CPU/GPU chip in a session header.
 - Run `/stats` or "Stats: Open panel".
 - The Stats panel shows a row for each machine pushing samples to the hub, labeled by its hostname. A machine that stopped pushing shows its last sample with a "Last seen" note.
-- Live percentages animate changed digits where the host supports it, and bar fills tween between samples unless reduced motion is on. The header selector switches the live bars between Classic and Smooth.
+- Live percentages animate changed digits where the host supports it, and bar fills tween between samples unless reduced motion is on. The System header switches the live bars between Classic and Smooth, and the History header switches the charts between Classic and Smooth (compact sparklines).
 - History shows CPU, GPU, Memory and Disk side by side for each machine. Each machine has its own accordion, open by default, with a Collapse all / Expand all toggle beside the range selector. Graphs keep their fixed size and stay visible while empty or collecting.
 - The range selector picks the chart window (`5m`, `15m`, `1h`, `24h`, `7d`). Switching ranges keeps the current charts visible until the new snapshot arrives. CPU and GPU plot the peak of each bucket; memory and disk plot the average.
 

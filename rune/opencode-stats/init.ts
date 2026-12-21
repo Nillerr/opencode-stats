@@ -222,6 +222,7 @@ module.exports = plugin.defineWindow((ctx) => {
     let rangeMinutes = 15
     let expanded = {}
     let barStyle = "classic"
+    let histStyle = "smooth"
     let machines = []
     let live = {}
     let history = {}
@@ -241,11 +242,12 @@ module.exports = plugin.defineWindow((ctx) => {
     let historyPending = false
 
     ctx.BindHotState(
-        () => ({ rangeMinutes, expanded, barStyle }),
+        () => ({ rangeMinutes, expanded, barStyle, histStyle }),
         (state) => {
             rangeMinutes = RANGES.some((range) => range.minutes === state?.rangeMinutes) ? state.rangeMinutes : 15
             expanded = state?.expanded && typeof state.expanded === "object" ? state.expanded : {}
             barStyle = state?.barStyle === "smooth" ? "smooth" : "classic"
+            histStyle = state?.histStyle === "classic" ? "classic" : "smooth"
         },
     )
 
@@ -726,6 +728,13 @@ module.exports = plugin.defineWindow((ctx) => {
         changed.Fire()
     }
 
+    function selectHistStyle(value) {
+        const next = value === "classic" ? "classic" : "smooth"
+        if (next === histStyle) return
+        histStyle = next
+        changed.Fire()
+    }
+
     function localeId() {
         try {
             const locale = I18n.Locale()
@@ -872,7 +881,7 @@ module.exports = plugin.defineWindow((ctx) => {
     function chartCard(machine, metric, values, color, note) {
         const chartNode = ui.chart({
             key: `chart-${machine.key}-${metric.field}`,
-            kind: "sparkline",
+            kind: histStyle === "classic" ? "line" : "sparkline",
             w: "full",
             height: 36,
             range: [0, 100],
@@ -977,9 +986,22 @@ module.exports = plugin.defineWindow((ctx) => {
             label: toggleLabel,
             onPress: view.Handler(() => toggleAllHistory()),
         }, [ui.text(toggleLabel, { ...LABEL, color: "text-muted", noWrap: true })])
+        const histStyleControl = ui.segmented({
+            key: "stats-hist-style",
+            items: [
+                { id: "classic", label: "Classic" },
+                { id: "smooth", label: "Smooth" },
+            ],
+            value: histStyle,
+            showLabels: true,
+            help: "History chart style",
+            onChange: view.Handler((event) => {
+                if (typeof event.value === "string") selectHistStyle(event.value)
+            }),
+        })
         const header = ui.row({ w: "full", align: "center", justify: "between", gap: 8, wrap: true }, [
             ui.text("History", { ...MUTED, shrink: true, minW: 0 }),
-            ui.row({ gap: 8, align: "center" }, [toggleAll, rangeControl]),
+            ui.row({ gap: 8, align: "center" }, [histStyleControl, toggleAll, rangeControl]),
         ])
         const children = [header]
         machines.forEach((machine, index) => {
@@ -1009,6 +1031,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 changed.Version(),
                 rangeMinutes,
                 barStyle,
+                histStyle,
                 width,
                 themeId,
                 locale,
