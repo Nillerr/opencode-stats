@@ -367,12 +367,41 @@ module.exports = plugin.defineWindow((ctx) => {
         const f = Math.min(Math.max(fill, 0), 1)
         const children = []
         if (f > 0) {
-            children.push(ui.box({ h: 4, grow: f, fill: danger ? "status-danger-strong" : "surface-inverse" }))
+            children.push(ui.box({ h: 4, grow: f, fill: danger ? "status-danger-strong" : "surface-inverse", layout: true }))
         }
         if (f < 1) {
             children.push(ui.spacer({ grow: 1 - f }))
         }
         return ui.row(TRACK, children)
+    }
+
+    function metricValue(value, color, size = 13, weight = "medium", key) {
+        const pct = num(value)
+        if (pct === null) {
+            return ui.text("—", {
+                ...(key ? { key } : {}),
+                size,
+                weight,
+                lineHeight: 16,
+                tracking: -0.04,
+                tabular: true,
+                noWrap: true,
+                color: "text-muted",
+            })
+        }
+        const rounded = pct > 0 && pct < 1 ? 0 : Math.round(pct)
+        return ui.metric({
+            ...(key ? { key } : {}),
+            value: rounded,
+            text: percentText(pct),
+            animate: true,
+            tabular: true,
+            size,
+            weight,
+            lineHeight: 16,
+            tracking: -0.04,
+            color,
+        })
     }
 
     function panel(children, py = 14) {
@@ -385,15 +414,11 @@ module.exports = plugin.defineWindow((ctx) => {
     function metricCell(icon, value, detail) {
         const pct = value === null ? null : clamp(value)
         const danger = pct !== null && pct >= 90
+        const color = pct === null ? "text-muted" : danger ? "status-danger-strong" : "text-chrome"
         return ui.col({ grow: 1, minW: 0, gap: 5, help: detail, label: detail }, [
             ui.row({ gap: 5, align: "center", h: 18 }, [
                 ui.icon(`stats-rune:${icon}`, { size: 13 }),
-                ui.text(percentText(pct), {
-                    ...LINE_MED,
-                    tabular: true,
-                    noWrap: true,
-                    color: pct === null ? "text-muted" : danger ? "status-danger-strong" : "text-chrome",
-                }),
+                metricValue(pct, color, 13, "medium", `metric-${icon}`),
             ]),
             track(pct === null ? 0 : pct / 100, danger),
         ])
@@ -443,7 +468,7 @@ module.exports = plugin.defineWindow((ctx) => {
     function overviewCard() {
         const blocks = []
         for (const machine of machines) {
-            if (blocks.length > 0) blocks.push(ui.box(DIVIDER))
+            if (blocks.length > 0) blocks.push(ui.box({ ...DIVIDER, key: `divider-${machine.key}` }))
             blocks.push(machineRow(machine))
         }
         return panel([ui.col({ w: "full", px: 16, gap: 12 }, blocks)])
@@ -540,8 +565,8 @@ module.exports = plugin.defineWindow((ctx) => {
             return chartCard(machine, metric, values, color, "No samples in range")
         })
         const columns = width >= 400 ? 2 : 1
-        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 8 }, cards)
-        return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6 }, [header, charts])
+        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 8, enter: "fade" }, cards)
+        return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6, layout: true }, [header, charts])
     }
 
     function historySection(view, now, width) {
@@ -562,7 +587,7 @@ module.exports = plugin.defineWindow((ctx) => {
         ])
         const children = [header]
         machines.forEach((machine, index) => {
-            if (index > 0) children.push(ui.box({ ...DIVIDER, my: 2 }))
+            if (index > 0) children.push(ui.box({ ...DIVIDER, key: `history-divider-${machine.key}`, my: 2 }))
             children.push(machineHistory(machine, index, from, to, width, view))
         })
         if (machines.some((machine) => isExpanded(machine.key))) {
@@ -614,8 +639,6 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (machines.length === 0) {
                     return ui.row({ w: "full", minH: 120, center: true }, [ui.loader({})])
                 }
-                const refreshing = machines.some((machine) =>
-                    live[machine.key]?.pending || history[machine.key]?.pending)
                 const latestAt = machines.reduce((max, machine) => Math.max(max, live[machine.key]?.at ?? 0), 0)
                 const header = ui.row({ w: "full", gap: 10, align: "center" }, [
                     ui.text("System", {
@@ -638,11 +661,11 @@ module.exports = plugin.defineWindow((ctx) => {
                         hover: "surface-hover",
                         hoverTransition: 0.18,
                         label: "Refresh",
-                        onPress: refreshing ? undefined : view.Handler(() => {
+                        onPress: view.Handler(() => {
                             task.spawn(() => refresh(true).catch(() => {}))
                         }),
                     }, [
-                        ui.icon("refresh", { size: 13, color: "icon-weak", opacity: refreshing ? 0.45 : 1 }),
+                        ui.icon("refresh", { size: 13, color: "icon-weak" }),
                     ]),
                 ])
                 return ui.col({ w: "full", h: "full", scrollY: true, pad: 16, gap: 16 }, [
@@ -692,10 +715,10 @@ module.exports = plugin.defineWindow((ctx) => {
                     ? [ui.icon("stats-rune:cpu", { size: 14 })]
                     : [
                         ui.icon("stats-rune:cpu", { size: 14 }),
-                        ui.text(cpu, { size: 12, color: "text-base", tabular: true, noWrap: true }),
-                        ui.box({ w: 1, h: 10, fill: "border-weak" }),
+                        metricValue(sample ? sample.cpu : null, "text-base", 12, "regular", "chip-cpu"),
+                        ui.box({ key: "chip-divider", w: 1, h: 10, fill: "border-weak" }),
                         ui.icon("stats-rune:gpu", { size: 14 }),
-                        ui.text(gpu, { size: 12, color: "text-base", tabular: true, noWrap: true }),
+                        metricValue(sample ? sample.gpu : null, "text-base", 12, "regular", "chip-gpu"),
                     ]
                 return ui.row(
                     {
