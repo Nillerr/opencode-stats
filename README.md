@@ -13,14 +13,14 @@ Add the package to `plugins` in `opencode.jsonc` on each machine that runs OpenC
 
 ```jsonc
 "plugins": [
-  "github:Nillerr/opencode-stats#semver:^0.1.3"
+  "github:Nillerr/opencode-stats#semver:^0.1.4"
 ]
 ```
 
 Or run:
 
 ```sh
-opencode plugin add "github:Nillerr/opencode-stats#semver:^0.1.3"
+opencode plugin add "github:Nillerr/opencode-stats#semver:^0.1.4"
 ```
 
 Restart OpenCode Desktop and every `opencode serve` server, then approve the Stats plugin in Desktop when prompted.

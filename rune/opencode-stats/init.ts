@@ -214,11 +214,11 @@ module.exports = plugin.defineWindow((ctx) => {
     )
 
     function isExpanded(key) {
-        return expanded[key] === true
+        return expanded[key] !== false
     }
 
     function toggleMachine(key) {
-        expanded = { ...expanded, [key]: !expanded[key] }
+        expanded = { ...expanded, [key]: !isExpanded(key) }
         changed.Fire()
     }
 
@@ -608,9 +608,9 @@ module.exports = plugin.defineWindow((ctx) => {
         return ui.frame({
             key: `chart-card-${machine.key}-${metric.field}`,
             w: "full",
-            py: 6,
-            px: 8,
-            gap: 4,
+            py: 8,
+            px: 10,
+            gap: 8,
             radius: 6,
             fill: "bg-base",
             border: "border-base",
@@ -676,7 +676,7 @@ module.exports = plugin.defineWindow((ctx) => {
             return chartCard(machine, metric, values, color, "No samples in range")
         })
         const columns = width >= 400 ? 2 : 1
-        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 8, enter: "fade" }, cards)
+        const charts = ui.row({ w: "full", cols: columns, wrap: true, gap: 10, enter: "fade" }, cards)
         return ui.col({ key: `history-${machine.key}`, w: "full", gap: 6, layout: true }, [header, charts])
     }
 
@@ -688,6 +688,7 @@ module.exports = plugin.defineWindow((ctx) => {
             items: RANGES.map((range) => ({ id: String(range.minutes), label: range.label })),
             value: String(rangeMinutes),
             showLabels: true,
+            help: "Time window shown in the graphs",
             onChange: view.Handler((event) => {
                 if (typeof event.value === "string") selectRange(event.value)
             }),
