@@ -719,6 +719,8 @@ module.exports = plugin.defineWindow((ctx) => {
             focusable: true,
             h: 24,
             px: 6,
+            align: "center",
+            justify: "center",
             radius: 5,
             hover: "surface-hover",
             press: "surface-press",
@@ -726,11 +728,8 @@ module.exports = plugin.defineWindow((ctx) => {
             onPress: view.Handler(() => toggleAllHistory()),
         }, [ui.text(toggleLabel, { ...LABEL, color: "text-muted", noWrap: true })])
         const header = ui.row({ w: "full", align: "center", justify: "between", gap: 8, wrap: true }, [
-            ui.row({ gap: 6, align: "center", shrink: true, minW: 0 }, [
-                ui.text("History", { ...MUTED, shrink: true, minW: 0 }),
-                toggleAll,
-            ]),
-            rangeControl,
+            ui.text("History", { ...MUTED, shrink: true, minW: 0 }),
+            ui.row({ gap: 8, align: "center" }, [toggleAll, rangeControl]),
         ])
         const children = [header]
         machines.forEach((machine, index) => {
