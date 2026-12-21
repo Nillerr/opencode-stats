@@ -858,9 +858,18 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function metricCells(sample, key) {
         const shown = displayedFor(key, sample)
+        const placeholder = 20
         const memory = sample && sample.memoryTotal > 0 ? sample.memory : null
         const disk = sample && sample.diskTotal > 0 ? sample.disk : null
         const gpu = sample && sample.gpu !== null ? sample.gpu : null
+        const cpuValue = sample ? sample.cpu : placeholder
+        const cpuBar = sample ? shown.cpu : placeholder
+        const gpuValue = sample ? gpu : placeholder
+        const gpuBar = sample ? (gpu === null ? null : shown.gpu) : placeholder
+        const memoryValue = sample ? memory : placeholder
+        const memoryBar = sample ? (memory === null ? null : shown.memory) : placeholder
+        const diskValue = sample ? disk : placeholder
+        const diskBar = sample ? (disk === null ? null : shown.disk) : placeholder
         const cpuDetail = sample
             ? `CPU ${percentText(sample.cpu)} · ${sample.cores} cores`
             : "CPU waiting for sample"
@@ -874,10 +883,10 @@ module.exports = plugin.defineWindow((ctx) => {
             ? `Disk ${percentText(disk)} · ${bytes(sample.diskUsed)} of ${bytes(sample.diskTotal)} used`
             : "Disk unavailable"
         return ui.row({ w: "full", gap: 12, align: "start" }, [
-            metricCell("cpu", sample ? sample.cpu : null, sample ? shown.cpu : null, cpuDetail, key),
-            metricCell("gpu", gpu, gpu === null ? null : shown.gpu, gpuDetail, key),
-            metricCell("memory", memory, memory === null ? null : shown.memory, memoryDetail, key),
-            metricCell("disk", disk, disk === null ? null : shown.disk, diskDetail, key),
+            metricCell("cpu", cpuValue, cpuBar, cpuDetail, key),
+            metricCell("gpu", gpuValue, gpuBar, gpuDetail, key),
+            metricCell("memory", memoryValue, memoryBar, memoryDetail, key),
+            metricCell("disk", diskValue, diskBar, diskDetail, key),
         ])
     }
 
@@ -1171,8 +1180,12 @@ module.exports = plugin.defineWindow((ctx) => {
                 state?.error ?? "",
             ].join(":")
             return view.Memo("chip", version, () => {
-                const cpu = sample ? percentText(sample.cpu) : "—"
-                const gpu = sample && sample.gpu !== null ? percentText(sample.gpu) : "—"
+                const loading = !sample && !state?.error
+                const placeholder = loading ? 20 : null
+                const cpuValue = sample ? sample.cpu : placeholder
+                const gpuValue = sample ? sample.gpu : placeholder
+                const cpu = sample ? percentText(sample.cpu) : loading ? "20%" : "—"
+                const gpu = sample && sample.gpu !== null ? percentText(sample.gpu) : loading ? "20%" : "—"
                 const label = sample
                     ? `CPU ${cpu} · GPU ${gpu} · Open Stats`
                     : state?.error ? "Stats unavailable · Open Stats" : "Open Stats"
@@ -1180,10 +1193,10 @@ module.exports = plugin.defineWindow((ctx) => {
                     ? [ui.icon("stats-rune:cpu", { size: 14 })]
                     : [
                         ui.icon("stats-rune:cpu", { size: 14 }),
-                        metricValue(sample ? sample.cpu : null, "text-base", 12, "regular", "chip-cpu"),
+                        metricValue(cpuValue, "text-base", 12, "regular", "chip-cpu"),
                         ui.box({ key: "chip-divider", w: 1, h: 10, fill: "border-weak" }),
                         ui.icon("stats-rune:gpu", { size: 14 }),
-                        metricValue(sample ? sample.gpu : null, "text-base", 12, "regular", "chip-gpu"),
+                        metricValue(gpuValue, "text-base", 12, "regular", "chip-gpu"),
                     ]
                 return ui.row(
                     {
