@@ -2,6 +2,8 @@
 
 CPU, GPU, memory and disk for this computer and every connected OpenCode server in one panel.
 
+![Stats panel showing This computer and M4 with live bars and history charts](docs/screenshot.png)
+
 The package ships two halves:
 
 - A server plugin (`opencode-stats`) samples whole-host resources every 2 seconds, keeps the latest samples in memory and minute averages in plugin storage for 7 days. It exposes the `opencode-stats` RPC with `resources` and `snapshot` methods.
